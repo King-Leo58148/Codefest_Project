@@ -24,6 +24,7 @@ public class ChatPresenceController {
     public void enterRoom(@DestinationVariable Integer dealId, Principal principal) {
         if (principal == null) return;
         String userEmail = principal.getName();
+        dealService.requireParty(dealId, userEmail);
         chatPresenceService.setUserActiveRoom(userEmail, dealId);
         dealService.markMessagesAsRead(dealId, userEmail);
 
