@@ -6,6 +6,18 @@ import com.codewithlouis.codefest_project.model.Repayment;
 import com.codewithlouis.codefest_project.model.RepaymentStatus;
 import com.codewithlouis.codefest_project.repository.DealRepository;
 import lombok.RequiredArgsConstructor;
+import com.codewithlouis.codefest_project.model.PaymentReference;
+import com.codewithlouis.codefest_project.repository.PaymentReferenceRepository;
+import org.springframework.web.client.HttpClientErrorException;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
@@ -26,10 +38,11 @@ public class PaystackService {
 
     private final RestTemplate restTemplate;
     private final DealRepository dealRepository;
+    private final PaymentReferenceRepository paymentReferences;
 
     // Step 1 - initialize payment, returns authorization URL.
     public Map<String, Object> initializePayment(Deal deal) {
-        if (deal.getStatus() != DealStatus.PAYMENT_PENDING && deal.getStatus() != DealStatus.PENDING_MFI && !deal.isMfiApproved()) {
+        if (deal.getStatus() != DealStatus.PAYMENT_PENDING) {
             throw new RuntimeException("Deal is not ready for payment");
         }
 
@@ -67,6 +80,7 @@ public class PaystackService {
         Map<String, Object> responseData = (Map<String, Object>) response.getBody().get("data");
 
         String reference = (String) responseData.get("reference");
+        paymentReferences.save(new PaymentReference(reference, deal.getId(), null, amountInPesewas));
         deal.setPaystackRef(reference);
         deal.setPlatformFee(platformFee);
         deal.setNetDisbursementAmount(dealAmount);
@@ -106,27 +120,112 @@ public class PaystackService {
                 Map.class
         );
 
-        return (Map<String, Object>) response.getBody().get("data");
+        Map<String, Object> responseData = (Map<String, Object>) response.getBody().get("data");
+        paymentReferences.save(new PaymentReference((String) responseData.get("reference"),
+                repayment.getDeal().getId(), repayment.getId(), toPesewas(repayment.getAmount())));
+        return responseData;
+    }
+
+    /** What Paystack reports about one charge. */
+    public record ChargeResult(boolean success, long amountPesewas, String currency, String reference) {
     }
 
     // Step 2 - verify payment after investor pays.
-    public boolean verifyPayment(String reference) {
+    public ChargeResult fetchCharge(String reference) {
         HttpHeaders headers = new HttpHeaders();
         headers.set("Authorization", "Bearer " + secretKey);
-
-        HttpEntity<String> request = new HttpEntity<>(headers);
 
         ResponseEntity<Map> response = restTemplate.exchange(
                 baseUrl + "/transaction/verify/" + reference,
                 HttpMethod.GET,
-                request,
+                new HttpEntity<>(headers),
                 Map.class
         );
 
         Map<String, Object> data = (Map<String, Object>) response.getBody().get("data");
-        String status = (String) data.get("status");
+        Object amount = data.get("amount");
+        return new ChargeResult(
+                "success".equals(data.get("status")),
+                amount instanceof Number number ? number.longValue() : 0,
+                (String) data.get("currency"),
+                (String) data.get("reference"));
+    }
 
-        return "success".equals(status);
+    /** True only if this exact charge succeeded, in cedis, for at least what was asked. */
+    public boolean isPaid(PaymentReference expected) {
+        ChargeResult charge;
+        try {
+            charge = fetchCharge(expected.getReference());
+        } catch (HttpClientErrorException.NotFound | HttpClientErrorException.BadRequest e) {
+            return false; // Paystack does not know the reference: checkout never started
+        }
+        return charge.success()
+                && expected.getReference().equals(charge.reference())
+                && "GHS".equals(charge.currency())
+                && charge.amountPesewas() >= expected.getAmountPesewas();
+    }
+
+    /** Every charge issued for the investment, including ones made before references were recorded. */
+    public List<PaymentReference> referencesFor(Deal deal) {
+        List<PaymentReference> issued = new ArrayList<>(
+                paymentReferences.findByDealIdAndRepaymentIdIsNullOrderByIdDesc(deal.getId()));
+        String legacy = deal.getPaystackRef();
+        if (legacy != null && issued.stream().noneMatch(r -> r.getReference().equals(legacy))) {
+            double amount = deal.getBid().getAmount();
+            issued.add(new PaymentReference(legacy, deal.getId(), null,
+                    toPesewas(amount + calculatePlatformFee(amount))));
+        }
+        return issued;
+    }
+
+    public List<PaymentReference> referencesFor(Repayment repayment) {
+        List<PaymentReference> issued = new ArrayList<>(
+                paymentReferences.findByRepaymentIdOrderByIdDesc(repayment.getId()));
+        String legacy = repayment.getPaystackRef();
+        if (legacy != null && issued.stream().noneMatch(r -> r.getReference().equals(legacy))) {
+            issued.add(new PaymentReference(legacy, repayment.getDeal().getId(), repayment.getId(),
+                    toPesewas(repayment.getAmount())));
+        }
+        return issued;
+    }
+
+    public Optional<PaymentReference> findReference(String reference) {
+        return paymentReferences.findByReference(reference);
+    }
+
+    /**
+     * The issued charge that has actually been paid. A reference supplied by a client
+     * only narrows the choice: one that was not issued here is refused.
+     */
+    public PaymentReference requirePaid(List<PaymentReference> issued, String suppliedByClient) {
+        List<PaymentReference> candidates = issued;
+        if (suppliedByClient != null && !suppliedByClient.isBlank()) {
+            candidates = issued.stream().filter(r -> r.getReference().equals(suppliedByClient)).toList();
+            if (candidates.isEmpty()) {
+                throw new RuntimeException("This payment reference was not issued for this payment");
+            }
+        }
+        if (candidates.isEmpty()) {
+            throw new RuntimeException("No payment reference found. Please initiate payment first.");
+        }
+        return candidates.stream().filter(this::isPaid).findFirst().orElseThrow(() -> new RuntimeException(
+                "Payment not confirmed by Paystack yet. If you completed checkout, please try again in a moment."));
+    }
+
+    /** Paystack signs the raw webhook body with HMAC-SHA512 of the secret key. */
+    public boolean isValidSignature(byte[] rawBody, String signature) {
+        if (rawBody == null || signature == null) {
+            return false;
+        }
+        try {
+            Mac mac = Mac.getInstance("HmacSHA512");
+            mac.init(new SecretKeySpec(secretKey.getBytes(StandardCharsets.UTF_8), "HmacSHA512"));
+            String expected = HexFormat.of().formatHex(mac.doFinal(rawBody));
+            return MessageDigest.isEqual(expected.getBytes(StandardCharsets.US_ASCII),
+                    signature.getBytes(StandardCharsets.US_ASCII));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     public void disburseFunds(Deal deal) {

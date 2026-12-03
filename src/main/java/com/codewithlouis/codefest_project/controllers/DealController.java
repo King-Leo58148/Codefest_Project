@@ -7,7 +7,11 @@ import com.codewithlouis.codefest_project.services.DealService;
 import com.codewithlouis.codefest_project.services.RepaymentService;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import com.codewithlouis.codefest_project.services.PaystackService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -20,6 +24,8 @@ public class DealController {
 
     private final DealService dealService;
     private final RepaymentService repaymentService;
+    private final PaystackService paystackService;
+    private final ObjectMapper objectMapper;
 
     @GetMapping("/{dealId}")
     public ResponseEntity<Deal> getDeal(@PathVariable Integer dealId) {
@@ -110,14 +116,20 @@ public class DealController {
             @PathVariable Integer dealId,
             @PathVariable Integer repaymentId,
             @RequestBody(required = false) VerifyPaymentRequest body) {
+        dealService.requireParty(dealId);
         String reference = (body != null) ? body.getReference() : null;
         return ResponseEntity.ok(repaymentService.verifyRepaymentPayment(dealId, repaymentId, reference));
     }
 
     // Paystack calls this directly; it must be permitAll() in SecurityConfiguration.
     @PostMapping("/webhook/paystack")
-    public ResponseEntity<Void> paystackWebhook(@RequestBody Map<String, Object> payload) {
-        dealService.handlePaystackWebhook(payload);
+    public ResponseEntity<Void> paystackWebhook(
+            @RequestBody byte[] body,
+            @RequestHeader(value = "x-paystack-signature", required = false) String signature) throws IOException {
+        if (!paystackService.isValidSignature(body, signature)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        dealService.handlePaystackWebhook(objectMapper.readValue(body, Map.class));
         return ResponseEntity.ok().build();
     }
 

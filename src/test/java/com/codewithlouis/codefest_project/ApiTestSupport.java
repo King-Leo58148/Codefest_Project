@@ -32,7 +32,7 @@ public abstract class ApiTestSupport {
 
     @BeforeEach
     void emptyDatabase() {
-        for (String table : List.of("messages", "repayments", "deals", "bids", "pitches",
+        for (String table : List.of("payment_references", "messages", "repayments", "deals", "bids", "pitches",
                 "notifications", "refresh_tokens", "users")) {
             jdbc.update("delete from " + table);
         }
