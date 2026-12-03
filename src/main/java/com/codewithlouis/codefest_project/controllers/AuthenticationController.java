@@ -78,6 +78,10 @@ public class AuthenticationController {
         refreshTokenService.verifyExpiration(refreshToken);
 
         User user = refreshToken.getUser();
+        if (!user.isEnabled()) {
+            refreshTokenService.deleteByUser(user);
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
         String newAccessToken = jwtService.generateToken(user);
 
         return ResponseEntity.ok(new LoginResponseDto(
