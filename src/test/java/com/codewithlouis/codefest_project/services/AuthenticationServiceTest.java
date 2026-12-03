@@ -145,7 +145,7 @@ class AuthenticationServiceTest {
         Column column = emailVerifiedField.getAnnotation(Column.class);
         ColumnDefault columnDefault = emailVerifiedField.getAnnotation(ColumnDefault.class);
 
-        assertEquals("boolean default true", column.columnDefinition());
+        assertEquals("", column.columnDefinition()); // a default here would duplicate @ColumnDefault in the DDL
         assertEquals("true", columnDefault.value());
         assertTrue(new User().isEmailVerified());
     }
