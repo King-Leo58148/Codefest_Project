@@ -42,7 +42,7 @@ public class AdminService {
         user.setSuspended(true);
         notificationService.createNotification(
                 user,
-                NotificationType.PITCH_APPROVED,
+                NotificationType.ACCOUNT_SUSPENDED,
                 "Account Suspended",
                 "Your account has been suspended. Contact support for more information.",
                 userId
@@ -57,7 +57,7 @@ public class AdminService {
         user.setSuspended(false);
         notificationService.createNotification(
                 user,
-                NotificationType.PITCH_APPROVED,
+                NotificationType.ACCOUNT_REINSTATED,
                 "Account Reinstated",
                 "Your account has been reinstated. You can now access the platform.",
                 userId
@@ -85,7 +85,7 @@ public class AdminService {
         pitch.setStatus(PitchStatus.REJECTED);
         notificationService.createNotification(
                 pitch.getOwner(),
-                NotificationType.PITCH_APPROVED,
+                NotificationType.PITCH_REJECTED,
                 "Pitch Rejected",
                 "Your pitch '" + pitch.getBusinessName() + "' was rejected by admin.",
                 pitchId

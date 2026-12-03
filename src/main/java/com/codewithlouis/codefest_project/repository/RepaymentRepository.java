@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Optional;
 
 public interface RepaymentRepository extends JpaRepository<Repayment, Integer> {
+
+    java.util.Optional<Repayment> findByTransferReference(String transferReference);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM Repayment r WHERE r.id = :id")
     Optional<Repayment> findByIdForUpdate(@Param("id") Integer id);

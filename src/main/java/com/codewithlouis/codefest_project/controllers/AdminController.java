@@ -4,6 +4,7 @@ import com.codewithlouis.codefest_project.model.*;
 import com.codewithlouis.codefest_project.services.AdminService;
 import com.codewithlouis.codefest_project.services.PitchService;
 import com.codewithlouis.codefest_project.services.DealService;
+import com.codewithlouis.codefest_project.services.TransferService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -20,6 +21,7 @@ public class AdminController {
     private final AdminService adminService;
     private final PitchService pitchService;
     private final DealService dealService;
+    private final TransferService transferService;
 
     // USERS
     @GetMapping("/users")
@@ -82,6 +84,17 @@ public class AdminController {
     @PutMapping("/deals/{dealId}/reject-mfi")
     public ResponseEntity<Deal> rejectMfi(@PathVariable Integer dealId) {
         return ResponseEntity.ok(dealService.rejectMfi(dealId));
+    }
+
+    // TRANSFERS that failed or have been pending too long
+    @PostMapping("/deals/{dealId}/retry-transfer")
+    public ResponseEntity<Deal> retryDealTransfer(@PathVariable Integer dealId) {
+        return ResponseEntity.ok(transferService.retryDeal(dealId));
+    }
+
+    @PostMapping("/repayments/{repaymentId}/retry-transfer")
+    public ResponseEntity<Repayment> retryRepaymentTransfer(@PathVariable Integer repaymentId) {
+        return ResponseEntity.ok(transferService.retryRepayment(repaymentId));
     }
 
     // REPAYMENTS

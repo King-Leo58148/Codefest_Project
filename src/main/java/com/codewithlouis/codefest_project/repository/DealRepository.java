@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Optional;
 
 public interface DealRepository extends JpaRepository<Deal, Integer> {
+
+    java.util.Optional<Deal> findByTransferReference(String transferReference);
     List<Deal> findByOwnerEmail(String email);
     List<Deal> findByInvestorEmail(String email);
     Optional<Deal> findByBidId(Integer bidId);

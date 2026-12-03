@@ -39,6 +39,11 @@ public class Deal {
     private String paystackRef;
     private boolean disbursed = false;
 
+    @Enumerated(EnumType.STRING)
+    private TransferStatus transferStatus;
+    private String transferReference;
+    private LocalDateTime transferAttemptedAt;
+
     private Double platformFee;
     private Double netDisbursementAmount;
 

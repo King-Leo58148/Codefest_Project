@@ -37,6 +37,7 @@ public class RepaymentService {
     private final NotificationService notificationService;
     private final PaystackService paystackService;
     private final TransactionTemplate transactions;
+    private final TransferService transferService;
 
     public List<Repayment> generateRepaymentSchedule(Deal deal) {
         List<Repayment> schedule = new ArrayList<>();
@@ -135,16 +136,17 @@ public class RepaymentService {
         }
     }
 
-    /** Records a confirmed repayment exactly once. */
+    /** Records a confirmed repayment exactly once, then passes the money on. */
     private Repayment collect(Integer repaymentId, String reference) {
-        return transactions.execute(status -> {
+        transactions.executeWithoutResult(status -> {
             Repayment repayment = repaymentRepository.findByIdForUpdate(repaymentId)
                     .orElseThrow(() -> new RuntimeException("Repayment not found"));
-            if (repayment.getStatus() == RepaymentStatus.COLLECTED) {
-                return repayment;
+            if (repayment.getStatus() != RepaymentStatus.COLLECTED) {
+                markRepaymentCollected(repayment, reference);
             }
-            return markRepaymentCollected(repayment, reference);
         });
+        transferService.disburseRepayment(repaymentId);
+        return repaymentRepository.findById(repaymentId).orElseThrow();
     }
 
     @Scheduled(cron = "0 0 8 * * *")
@@ -163,18 +165,45 @@ public class RepaymentService {
         }
     }
 
+    /** An instalment unpaid more than three days after its due date is missed. */
+    @Scheduled(cron = "0 30 7 * * *")
+    public void markMissedRepayments() {
+        for (Repayment overdue : repaymentRepository
+                .findByStatusAndDueDateLessThanEqual(RepaymentStatus.PENDING, LocalDate.now().minusDays(4))) {
+            transactions.executeWithoutResult(status -> markMissed(overdue.getId()));
+        }
+    }
+
+    private void markMissed(Integer repaymentId) {
+        Repayment repayment = repaymentRepository.findByIdForUpdate(repaymentId).orElse(null);
+        if (repayment == null || repayment.getStatus() != RepaymentStatus.PENDING) {
+            return;
+        }
+        repayment.setStatus(RepaymentStatus.MISSED);
+        repaymentRepository.save(repayment);
+
+        Deal deal = repayment.getDeal();
+        notificationService.createNotification(
+                deal.getOwner(),
+                NotificationType.REPAYMENT_MISSED,
+                "Repayment Missed",
+                "Your repayment of GHS " + repayment.getAmount() + " for deal #" + deal.getId() + " is overdue. Please pay it now.",
+                repayment.getId()
+        );
+        notificationService.createNotification(
+                deal.getInvestor(),
+                NotificationType.REPAYMENT_MISSED,
+                "Repayment Missed",
+                "A repayment of GHS " + repayment.getAmount() + " from " + deal.getPitch().getBusinessName() + " is overdue.",
+                repayment.getId()
+        );
+    }
+
     private Repayment markRepaymentCollected(Repayment repayment, String reference) {
         repayment.setStatus(RepaymentStatus.COLLECTED);
         repayment.setPaystackRef(reference);
         repayment.setPaidAt(LocalDateTime.now());
         repayment.setCollectedAt(LocalDateTime.now());
-
-        try {
-            paystackService.disburseRepaymentToInvestor(repayment);
-            repayment.setTransferredAt(LocalDateTime.now());
-        } catch (Exception error) {
-            log.error("Failed to transfer repayment {} to investor", repayment.getId(), error);
-        }
 
         Repayment saved = repaymentRepository.save(repayment);
 

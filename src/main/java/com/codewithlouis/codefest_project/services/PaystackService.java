@@ -237,7 +237,7 @@ public class PaystackService {
         }
     }
 
-    public void disburseFunds(Deal deal) {
+    public void disburseFunds(Deal deal, String transferReference) {
         HttpHeaders headers = new HttpHeaders();
         headers.set("Authorization", "Bearer " + secretKey);
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -270,7 +270,7 @@ public class PaystackService {
         transferBody.put("amount", amountInPesewas);
         transferBody.put("recipient", recipientCode);
         transferBody.put("reason", "Nkoso deal disbursement - Deal #" + deal.getId());
-        transferBody.put("reference", deal.getPaystackRef() + "-DISB");
+        transferBody.put("reference", transferReference);
 
         HttpEntity<Map<String, Object>> transferRequest = new HttpEntity<>(transferBody, headers);
 
@@ -282,7 +282,7 @@ public class PaystackService {
         );
     }
 
-    public void disburseRepaymentToInvestor(Repayment repayment) {
+    public void disburseRepaymentToInvestor(Repayment repayment, String transferReference) {
         HttpHeaders headers = new HttpHeaders();
         headers.set("Authorization", "Bearer " + secretKey);
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -309,7 +309,7 @@ public class PaystackService {
         transferBody.put("amount", toPesewas(repayment.getAmount()));
         transferBody.put("recipient", recipientCode);
         transferBody.put("reason", "Nkoso repayment - Deal #" + repayment.getDeal().getId());
-        transferBody.put("reference", repayment.getPaystackRef() + "-REPAY-TRANSFER");
+        transferBody.put("reference", transferReference);
 
         restTemplate.exchange(
                 baseUrl + "/transfer",
