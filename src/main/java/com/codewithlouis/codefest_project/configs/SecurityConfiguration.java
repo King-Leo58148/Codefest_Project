@@ -1,5 +1,6 @@
 package com.codewithlouis.codefest_project.configs;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
@@ -22,10 +23,14 @@ public class SecurityConfiguration {
     private final AuthenticationProvider authenticationProvider;
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
+    private final List<String> allowedOrigins;
+
     public SecurityConfiguration(
+            @Value("${app.cors.allowed-origins}") List<String> allowedOrigins,
             JwtAuthenticationFilter jwtAuthenticationFilter,
             AuthenticationProvider authenticationProvider
     ) {
+        this.allowedOrigins = allowedOrigins;
         this.authenticationProvider = authenticationProvider;
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
     }
@@ -59,17 +64,7 @@ public class SecurityConfiguration {
     CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
 
-        configuration.setAllowedOrigins(List.of(
-                "http://localhost:5173",  // React web (Vite)
-                "http://127.0.0.1:5173",  // React web (Vite alternate)
-                "http://localhost:3000",  // React web (CRA)
-                "http://localhost:5174",
-                "http://127.0.0.1:3000",  // React web (CRA alternate)
-                "http://localhost:8081",  // React Native (Expo)
-                "http://localhost:19006", // React Native (Expo web)
-                "http://10.0.2.2:8080",  // Android emulator calling your backend
-                "https://codefest-backend-production.up.railway.app" // Railway production
-        ));
+        configuration.setAllowedOrigins(allowedOrigins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setExposedHeaders(List.of("Authorization"));
