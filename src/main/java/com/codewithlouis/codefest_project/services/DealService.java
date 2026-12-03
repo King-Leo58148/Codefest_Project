@@ -4,6 +4,7 @@ import com.codewithlouis.codefest_project.model.*;
 import com.codewithlouis.codefest_project.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -70,14 +71,25 @@ public class DealService {
     }
 
     public Deal getDeal(Integer dealId) {
-        User currentUser = getCurrentUser();
+        return requireParty(dealId);
+    }
+
+    /** The deal, if the signed-in user is one of its parties or an admin. */
+    public Deal requireParty(Integer dealId) {
+        return requireParty(dealId, SecurityContextHolder.getContext().getAuthentication().getName());
+    }
+
+    /** As above, for callers such as STOMP handlers that have no security context. */
+    public Deal requireParty(Integer dealId, String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new AccessDeniedException("User not found"));
         Deal deal = dealRepository.findById(dealId)
                 .orElseThrow(() -> new RuntimeException("Deal not found"));
 
-        if (!deal.getOwner().getEmail().equals(currentUser.getEmail()) &&
-                !deal.getInvestor().getEmail().equals(currentUser.getEmail()) &&
-                currentUser.getRole() != Role.ADMIN) {
-            throw new RuntimeException("You are not part of this deal");
+        if (!deal.getOwner().getEmail().equals(email) &&
+                !deal.getInvestor().getEmail().equals(email) &&
+                user.getRole() != Role.ADMIN) {
+            throw new AccessDeniedException("You are not part of this deal");
         }
 
         return deal;

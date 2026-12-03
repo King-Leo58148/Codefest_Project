@@ -6,6 +6,7 @@ import com.codewithlouis.codefest_project.repository.PitchRepository;
 import com.codewithlouis.codefest_project.repository.UserRepository;
 import com.codewithlouis.codefest_project.request.BidRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
@@ -73,8 +74,21 @@ public class BidService {
         return saved;
     }
 
+    /** The pitch owner and admins see every bid; an investor sees only their own. */
     public List<Bid> getBidsForPitch(Integer pitchId) {
-        return bidRepository.findByPitchId(pitchId);
+        User user = getCurrentUser();
+        Pitch pitch = pitchRepository.findById(pitchId)
+                .orElseThrow(() -> new RuntimeException("Pitch not found"));
+        List<Bid> all = bidRepository.findByPitchId(pitchId);
+        if (user.getRole() == Role.ADMIN || pitch.getOwner().getEmail().equals(user.getEmail())) {
+            return all;
+        }
+        if (user.getRole() == Role.OWNER) {
+            throw new AccessDeniedException("You are not the owner of this pitch");
+        }
+        return all.stream()
+                .filter(bid -> bid.getInvestor().getEmail().equals(user.getEmail()))
+                .toList();
     }
 
     public List<Bid> getMyBids() {

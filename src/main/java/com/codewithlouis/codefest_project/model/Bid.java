@@ -19,6 +19,7 @@ public class Bid {
 
     @ManyToOne
     @JoinColumn(name = "investor_id", nullable = false)
+    @CounterpartyProfile
     private User investor;
 
     @Column(nullable = false)
