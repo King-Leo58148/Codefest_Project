@@ -35,9 +35,13 @@ services:
         sync: false
       - key: MOMO_TARGET_ENVIRONMENT
         sync: false
-      - key: SPRING_MAIL_USERNAME
-        sync: false
-      - key: SPRING_MAIL_PASSWORD
-        sync: false
       - key: PAYSTACK_SECRET_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MOMO_MOCK_MODE
+        sync: false
+      - key: RESEND_FROM_EMAIL
+        sync: false
+      - key: MFI_EMAIL
         sync: false

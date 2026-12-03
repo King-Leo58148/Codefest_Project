@@ -37,11 +37,6 @@ function Login() {
     }
   }
 
-  const quickFill = (roleEmail, rolePass) => {
-    setEmail(roleEmail)
-    setPassword(rolePass)
-  }
-
   return (
     <>
       <style>{`
@@ -236,43 +231,6 @@ function Login() {
           font-size: 12px;
           margin-bottom: 20px;
         }
-
-        .quick-switch {
-          margin-top: 24px;
-          padding: 12px;
-          background: #f8fafc;
-          border: 1px solid #e2e8f0;
-          border-radius: 12px;
-        }
-        .quick-switch p {
-          font-size: 11px;
-          font-weight: 600;
-          color: #64748b;
-          margin-bottom: 8px;
-          text-transform: uppercase;
-          letter-spacing: 0.5px;
-        }
-        .quick-switch-buttons {
-          display: flex;
-          gap: 8px;
-        }
-        .quick-btn {
-          flex: 1;
-          padding: 6px 10px;
-          background: #ffffff;
-          border: 1px solid #cbd5e1;
-          border-radius: 8px;
-          font-size: 11px;
-          font-weight: 600;
-          color: #334155;
-          cursor: pointer;
-          transition: all 0.15s ease;
-        }
-        .quick-btn:hover {
-          background: #ecfdf5;
-          border-color: #10b981;
-          color: #047857;
-        }
       `}</style>
 
       <div className="login-root">
@@ -354,7 +312,7 @@ function Login() {
                     id="email"
                     type="email"
                     className="form-input"
-                    placeholder="admin@nkoso.gh"
+                    placeholder="you@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
@@ -394,27 +352,6 @@ function Login() {
                 {loading ? 'Authenticating...' : 'Sign in to Admin Console'}
               </button>
             </form>
-
-            {/* Quick Persona Switcher for Admin Testing */}
-            <div className="quick-switch">
-              <p>Quick Test Credentials</p>
-              <div className="quick-switch-buttons">
-                <button
-                  type="button"
-                  onClick={() => quickFill('admin@nkoso.gh', 'password123')}
-                  className="quick-btn"
-                >
-                  Admin Role
-                </button>
-                <button
-                  type="button"
-                  onClick={() => quickFill('mfi@fidelity.gh', 'password123')}
-                  className="quick-btn"
-                >
-                  MFI Officer
-                </button>
-              </div>
-            </div>
           </div>
         </div>
       </div>
