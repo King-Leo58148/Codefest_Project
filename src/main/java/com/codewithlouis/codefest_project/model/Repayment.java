@@ -38,5 +38,10 @@ public class Repayment {
 
     private LocalDateTime collectedAt;
 
+    @Enumerated(EnumType.STRING)
+    private TransferStatus transferStatus;
+    private String transferReference;
+    private LocalDateTime transferAttemptedAt;
+
     private Integer installmentNumber;
 }

@@ -32,6 +32,7 @@ public class DealService {
     private final PaystackService paystackService;
     private final ChatPresenceService chatPresenceService;
     private final TransactionTemplate transactions;
+    private final TransferService transferService;
 
     private User getCurrentUser() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -202,14 +203,14 @@ public class DealService {
 
         notificationService.createNotification(
                 deal.getOwner(),
-                NotificationType.MFI_APPROVED,
+                NotificationType.DEAL_REJECTED,
                 "Deal Rejected",
                 "The deal for " + deal.getPitch().getBusinessName() + " was rejected during MFI review.",
                 deal.getId()
         );
         notificationService.createNotification(
                 deal.getInvestor(),
-                NotificationType.MFI_APPROVED,
+                NotificationType.DEAL_REJECTED,
                 "Deal Rejected",
                 "The deal for " + deal.getPitch().getBusinessName() + " was rejected during MFI review.",
                 deal.getId()
@@ -352,8 +353,10 @@ public class DealService {
         String event = (String) payload.get("event");
         if ("charge.success".equals(event)) {
             handleChargeSuccess(payload);
-        } else if ("transfer.success".equals(event)) {
-            transactions.executeWithoutResult(status -> handleTransferSuccess(payload));
+        } else if (event != null && event.startsWith("transfer.")
+                && payload.get("data") instanceof Map<?, ?> data
+                && data.get("reference") instanceof String reference) {
+            transferService.handleTransferEvent(event, reference);
         }
     }
 
@@ -390,120 +393,33 @@ public class DealService {
 
     /** Activates a deal exactly once, however many callers confirm the same charge. */
     private Deal activate(Integer dealId, String reference) {
-        return transactions.execute(status -> {
+        transactions.executeWithoutResult(status -> {
             Deal deal = dealRepository.findByIdForUpdate(dealId)
                     .orElseThrow(() -> new RuntimeException("Deal not found"));
-            if (deal.getStatus() != DealStatus.PAYMENT_PENDING) {
-                return deal;
+            if (deal.getStatus() == DealStatus.PAYMENT_PENDING) {
+                deal.setPaystackRef(reference);
+                activateDealAfterPayment(deal);
             }
-            deal.setPaystackRef(reference);
-            return activateDealAfterPayment(deal);
         });
+        // after the commit: an outage at Paystack must not undo a confirmed payment
+        transferService.disburseDeal(dealId);
+        return dealRepository.findById(dealId).orElseThrow();
     }
 
-    private void handleTransferSuccess(Map<String, Object> payload) {
-        Object dataObj = payload.get("data");
-        if (!(dataObj instanceof Map)) {
-            return;
-        }
-        Map<String, Object> data = (Map<String, Object>) dataObj;
-        String reference = (String) data.get("reference");
-
-        if (reference == null || reference.isBlank()) {
-            return;
-        }
-        
-        String chargeReference = reference;
-        if (reference.endsWith("-DISB")) {
-            chargeReference = reference.substring(0, reference.length() - 5);
-        }
-        
-        // The transfer reference was set in PaystackService.disburseFunds
-        Deal deal = dealRepository.findByPaystackRef(chargeReference).orElse(null);
-        if (deal == null) {
-            return;
-        }
-
-        deal = dealRepository.findByIdForUpdate(deal.getId())
-                .orElseThrow(() -> new RuntimeException("Deal not found"));
-
-        if (!deal.isDisbursed()) {
-            deal.setDisbursed(true);
-            deal.setDisbursedAt(LocalDateTime.now());
-            dealRepository.save(deal);
-
-            notificationService.createNotification(
-                    deal.getOwner(),
-                    NotificationType.PAYMENT_RECEIVED,
-                    "Payment Received",
-                    "GHS " + getNetDisbursementAmount(deal) + " has been disbursed to your MoMo account for deal #" + deal.getId(),
-                    deal.getId()
-            );
-        }
-    }
-
-    /**
-     * Shared logic: marks a deal ACTIVE, credits the pitch, generates the
-     * repayment schedule, and attempts disbursement (non-fatal on failure).
-     * Called from both verifyPayment() and handlePaystackWebhook().
-     */
-    private Deal activateDealAfterPayment(Deal deal) {
+    /** Marks a deal ACTIVE, credits the pitch and generates the repayment schedule. */
+    private void activateDealAfterPayment(Deal deal) {
         deal.setStatus(DealStatus.ACTIVE);
         double dealAmount = deal.getBid().getAmount();
-        double platformFee = paystackService.calculatePlatformFee(dealAmount);
-        deal.setPlatformFee(platformFee);
+        deal.setPlatformFee(paystackService.calculatePlatformFee(dealAmount));
         deal.setNetDisbursementAmount(dealAmount);
 
         Pitch pitch = deal.getPitch();
         double currentRaised = pitch.getAmountRaised() != null ? pitch.getAmountRaised() : 0.0;
-        pitch.setAmountRaised(currentRaised + deal.getBid().getAmount());
+        pitch.setAmountRaised(currentRaised + dealAmount);
         pitch.setStatus(PitchStatus.FUNDED);
         pitchRepository.save(pitch);
 
         repaymentService.generateRepaymentSchedule(deal);
-
-        Deal saved = dealRepository.save(deal);
-
-        try {
-            // Call Paystack to initiate the transfer
-            paystackService.disburseFunds(saved);
-            saved.setDisbursed(true);
-            saved.setDisbursedAt(LocalDateTime.now());
-            saved = dealRepository.save(saved);
-
-            notificationService.createNotification(
-                    saved.getOwner(),
-                    NotificationType.PAYMENT_RECEIVED,
-                    "Payment Received",
-                    "GHS " + String.format("%.2f", getNetDisbursementAmount(saved)) + " has been disbursed to your MoMo account for deal #" + saved.getId() + ". Platform fee of GHS " + String.format("%.2f", getPlatformFee(saved)) + " was retained by Nkoso.",
-                    saved.getId()
-            );
-        } catch (Exception e) {
-            System.err.println("=== DISBURSEMENT FAILED for deal #" + saved.getId() + " ===");
-            System.err.println("Error: " + e.getMessage());
-            e.printStackTrace();
-
-            notificationService.createNotification(
-                    saved.getOwner(),
-                    NotificationType.PAYMENT_RECEIVED,
-                    "Disbursement Pending",
-                    "Payment was confirmed for deal #" + saved.getId() + ", but Paystack transfer did not complete yet. Nkoso will retry or review this disbursement.",
-                    saved.getId()
-            );
-        }
-
-        return saved;
-    }
-
-    private double getPlatformFee(Deal deal) {
-        return deal.getPlatformFee() != null
-                ? deal.getPlatformFee()
-                : paystackService.calculatePlatformFee(deal.getBid().getAmount());
-    }
-
-    private double getNetDisbursementAmount(Deal deal) {
-        return deal.getNetDisbursementAmount() != null
-                ? deal.getNetDisbursementAmount()
-                : deal.getBid().getAmount();
+        dealRepository.save(deal);
     }
 }
