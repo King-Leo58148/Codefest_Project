@@ -7,6 +7,7 @@ import com.codewithlouis.codefest_project.repository.UserRepository;
 import com.codewithlouis.codefest_project.request.SendNotificationRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
@@ -91,6 +92,10 @@ public class NotificationService {
     public Notification markAsRead(Integer notificationId) {
         Notification notification = notificationRepository.findById(notificationId)
                 .orElseThrow(() -> new RuntimeException("Notification not found"));
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        if (!notification.getUser().getEmail().equals(email)) {
+            throw new AccessDeniedException("This notification is not yours");
+        }
         notification.setRead(true);
         return notificationRepository.save(notification);
     }

@@ -50,6 +50,7 @@ public class DealController {
 
     @GetMapping("/{dealId}/chat-status")
     public ResponseEntity<Map<String, Object>> getChatStatus(@PathVariable Integer dealId) {
+        dealService.requireParty(dealId);
         return ResponseEntity.ok(dealService.getChatStatus(dealId));
     }
 
@@ -122,6 +123,7 @@ public class DealController {
 
     @GetMapping("/{dealId}/repayments")
     public ResponseEntity<List<Repayment>> getRepayments(@PathVariable Integer dealId) {
+        dealService.requireParty(dealId);
         return ResponseEntity.ok(repaymentService.getRepaymentSchedule(dealId));
     }
 }

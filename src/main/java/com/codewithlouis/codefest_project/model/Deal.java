@@ -24,10 +24,12 @@ public class Deal {
 
     @ManyToOne
     @JoinColumn(name = "owner_id", nullable = false)
+    @CounterpartyProfile
     private User owner;
 
     @ManyToOne
     @JoinColumn(name = "investor_id", nullable = false)
+    @CounterpartyProfile
     private User investor;
 
     private boolean ownerSigned = false;

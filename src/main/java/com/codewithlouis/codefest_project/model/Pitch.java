@@ -17,6 +17,7 @@ public class Pitch {
 
     @ManyToOne
     @JoinColumn(name = "owner_id", nullable = false)
+    @PublicProfile
     private User owner;
 
     @Column(nullable = false)
