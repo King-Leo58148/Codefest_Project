@@ -34,6 +34,9 @@ public class Bid {
 
     private String note;
 
+    /** who proposed the current terms; the other side may accept them. Null on old rows means the investor. */
+    private Integer lastOfferById;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private BidStatus status = BidStatus.PENDING;

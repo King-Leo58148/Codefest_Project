@@ -9,6 +9,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import com.codewithlouis.codefest_project.model.PaymentReference;
+import com.codewithlouis.codefest_project.model.PitchStatus;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -456,6 +457,7 @@ public class DealService {
         Pitch pitch = deal.getPitch();
         double currentRaised = pitch.getAmountRaised() != null ? pitch.getAmountRaised() : 0.0;
         pitch.setAmountRaised(currentRaised + deal.getBid().getAmount());
+        pitch.setStatus(PitchStatus.FUNDED);
         pitchRepository.save(pitch);
 
         repaymentService.generateRepaymentSchedule(deal);

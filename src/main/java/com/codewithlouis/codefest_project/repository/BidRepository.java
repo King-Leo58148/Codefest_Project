@@ -8,5 +8,9 @@ import java.util.List;
 
 public interface BidRepository extends JpaRepository<Bid, Integer> {
     List<Bid> findByPitchId(Integer pitchId);
+
+    @org.springframework.data.jpa.repository.Query("SELECT b.pitch.id FROM Bid b WHERE b.id = :id")
+    java.util.Optional<Integer> findPitchIdByBidId(@org.springframework.data.repository.query.Param("id") Integer id);
+
     List<Bid> findByInvestorEmail(String email);
 }

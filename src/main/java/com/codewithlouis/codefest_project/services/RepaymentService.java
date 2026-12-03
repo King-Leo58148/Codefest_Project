@@ -14,6 +14,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.security.access.AccessDeniedException;
+import com.codewithlouis.codefest_project.model.DealStatus;
+import java.util.Comparator;
 import org.springframework.transaction.support.TransactionTemplate;
 import com.codewithlouis.codefest_project.model.PaymentReference;
 
@@ -49,19 +52,17 @@ public class RepaymentService {
             return schedule;
         }
 
-        double monthlyPayment;
-
-        if (returnType == ReturnType.FIXED) {
-            double totalRepayment = amount + returnValue;
-            monthlyPayment = totalRepayment / months;
-        } else {
-            monthlyPayment = monthlyIncome * (returnValue / 100);
-        }
+        // Work in pesewas so the instalments add up exactly.
+        long total = returnType == ReturnType.FIXED
+                ? Math.round((amount + returnValue) * 100)
+                : Math.round(monthlyIncome * returnValue) * months;
+        long instalment = total / months;
 
         for (int i = 1; i <= months; i++) {
             Repayment repayment = new Repayment();
             repayment.setDeal(deal);
-            repayment.setAmount(Math.round(monthlyPayment * 100.0) / 100.0);
+            // the last instalment carries whatever the division left over
+            repayment.setAmount((i == months ? total - instalment * (months - 1) : instalment) / 100.0);
             repayment.setDueDate(LocalDate.now().plusMonths(i));
             repayment.setStatus(RepaymentStatus.PENDING);
             repayment.setInstallmentNumber(i);
@@ -75,53 +76,34 @@ public class RepaymentService {
         return repaymentRepository.findByDealId(dealId);
     }
 
-    public Map<String, Object> initiateDirectRepayment(Integer dealId, Double customAmount, Integer repaymentId) {
+    /**
+     * Starts payment of one scheduled instalment: the one named, or else the oldest unpaid.
+     * The amount always comes from the schedule.
+     */
+    public Map<String, Object> initiateRepayment(Integer dealId, Integer repaymentId) {
         User currentUser = getCurrentUser();
         Deal deal = dealRepository.findById(dealId)
                 .orElseThrow(() -> new RuntimeException("Deal not found: " + dealId));
 
         if (!deal.getOwner().getEmail().equals(currentUser.getEmail())) {
-            throw new RuntimeException("Only the business owner can make repayments");
+            throw new AccessDeniedException("Only the business owner can make repayments");
+        }
+        if (deal.getStatus() != DealStatus.ACTIVE) {
+            throw new RuntimeException("This deal is not active");
         }
 
-        Repayment repayment = null;
-        if (repaymentId != null) {
-            repayment = repaymentRepository.findById(repaymentId).orElse(null);
-        }
-
-        if (repayment == null) {
-            List<Repayment> pending = repaymentRepository.findByDealId(dealId).stream()
-                    .filter(r -> r.getStatus() == RepaymentStatus.PENDING)
-                    .toList();
-
-            if (!pending.isEmpty()) {
-                repayment = pending.get(0);
-                if (customAmount != null && customAmount > 0) {
-                    repayment.setAmount(customAmount);
-                }
-            } else {
-                repayment = new Repayment();
-                repayment.setDeal(deal);
-                double amt = (customAmount != null && customAmount > 0)
-                        ? customAmount
-                        : Math.round((deal.getBid().getAmount() / Math.max(1, deal.getBid().getTimelineMonths())) * 100.0) / 100.0;
-                repayment.setAmount(amt);
-                repayment.setDueDate(LocalDate.now());
-                repayment.setStatus(RepaymentStatus.PENDING);
-                repayment.setInstallmentNumber(1);
-            }
-            repayment = repaymentRepository.save(repayment);
-        }
+        Repayment repayment = repaymentId != null
+                ? getRepaymentForDeal(dealId, repaymentId)
+                : repaymentRepository.findByDealId(dealId).stream()
+                        .filter(r -> r.getStatus() != RepaymentStatus.COLLECTED)
+                        .min(Comparator.comparing(Repayment::getDueDate))
+                        .orElseThrow(() -> new RuntimeException("Nothing is due on this deal"));
 
         Map<String, Object> response = paystackService.initializeRepayment(repayment);
         repayment.setPaystackRef((String) response.get("reference"));
         repaymentRepository.save(repayment);
 
         return response;
-    }
-
-    public Map<String, Object> initiateRepaymentPayment(Integer dealId, Integer repaymentId) {
-        return initiateDirectRepayment(dealId, null, repaymentId);
     }
 
     public Repayment verifyRepaymentPayment(Integer dealId, Integer repaymentId, String reference) {

@@ -11,6 +11,11 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 public interface PitchRepository extends JpaRepository<Pitch, Integer> {
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("SELECT p FROM Pitch p WHERE p.id = :id")
+    java.util.Optional<Pitch> findByIdForUpdate(@org.springframework.data.repository.query.Param("id") Integer id);
+
     List<Pitch> findByStatus(PitchStatus status);
     List<Pitch> findByOwnerEmail(String email);
     List<Pitch> findByStatusAndExpiresAtBefore(PitchStatus status, LocalDateTime time);

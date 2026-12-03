@@ -87,28 +87,18 @@ public class DealController {
     public ResponseEntity<Map<String, Object>> initiateDirectRepayment(
             @PathVariable Integer dealId,
             @RequestBody(required = false) Map<String, Object> body) {
-        Double amount = null;
         Integer repaymentId = null;
-        if (body != null) {
-            if (body.containsKey("amount") && body.get("amount") != null) {
-                try {
-                    amount = Double.valueOf(body.get("amount").toString());
-                } catch (Exception ignored) {}
-            }
-            if (body.containsKey("repaymentId") && body.get("repaymentId") != null) {
-                try {
-                    repaymentId = Integer.valueOf(body.get("repaymentId").toString());
-                } catch (Exception ignored) {}
-            }
+        if (body != null && body.get("repaymentId") != null) {
+            repaymentId = Integer.valueOf(body.get("repaymentId").toString());
         }
-        return ResponseEntity.ok(repaymentService.initiateDirectRepayment(dealId, amount, repaymentId));
+        return ResponseEntity.ok(repaymentService.initiateRepayment(dealId, repaymentId));
     }
 
     @PostMapping("/{dealId}/repayments/{repaymentId}/pay")
     public ResponseEntity<Map<String, Object>> initiateRepaymentPayment(
             @PathVariable Integer dealId,
             @PathVariable Integer repaymentId) {
-        return ResponseEntity.ok(repaymentService.initiateRepaymentPayment(dealId, repaymentId));
+        return ResponseEntity.ok(repaymentService.initiateRepayment(dealId, repaymentId));
     }
 
     @PostMapping("/{dealId}/repayments/{repaymentId}/verify-payment")

@@ -7,6 +7,8 @@ import com.codewithlouis.codefest_project.model.RepaymentStatus;
 import com.codewithlouis.codefest_project.repository.DealRepository;
 import lombok.RequiredArgsConstructor;
 import com.codewithlouis.codefest_project.model.PaymentReference;
+import com.codewithlouis.codefest_project.model.Bid;
+import com.codewithlouis.codefest_project.model.ReturnType;
 import com.codewithlouis.codefest_project.repository.PaymentReferenceRepository;
 import org.springframework.web.client.HttpClientErrorException;
 import javax.crypto.Mac;
@@ -44,6 +46,13 @@ public class PaystackService {
     public Map<String, Object> initializePayment(Deal deal) {
         if (deal.getStatus() != DealStatus.PAYMENT_PENDING) {
             throw new RuntimeException("Deal is not ready for payment");
+        }
+
+        // refuse unusable terms before any money moves
+        Bid bid = deal.getBid();
+        if (bid.getReturnType() != ReturnType.EQUITY && (bid.getReturnValue() == null
+                || bid.getTimelineMonths() == null || bid.getTimelineMonths() < 1)) {
+            throw new RuntimeException("This deal has no repayment terms. Please negotiate a new bid.");
         }
 
         double dealAmount = deal.getBid().getAmount();
@@ -90,8 +99,8 @@ public class PaystackService {
     }
 
     public Map<String, Object> initializeRepayment(Repayment repayment) {
-        if (repayment.getStatus() != RepaymentStatus.PENDING) {
-            throw new RuntimeException("This repayment is not pending");
+        if (repayment.getStatus() == RepaymentStatus.COLLECTED) {
+            throw new RuntimeException("This repayment has already been paid");
         }
 
         HttpHeaders headers = new HttpHeaders();
