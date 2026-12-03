@@ -7,6 +7,8 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+import com.codewithlouis.codefest_project.model.PaymentReference;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -28,6 +30,7 @@ public class DealService {
     private final NotificationService notificationService;
     private final PaystackService paystackService;
     private final ChatPresenceService chatPresenceService;
+    private final TransactionTemplate transactions;
 
     private User getCurrentUser() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -326,44 +329,30 @@ public class DealService {
         return paystackService.initializePayment(deal);
     }
 
-    @Transactional
     public Deal verifyPayment(Integer dealId, String reference) {
-        Deal deal = dealRepository.findByIdForUpdate(dealId)
-                .orElseThrow(() -> new RuntimeException("Deal not found"));
+        Deal deal = requireParty(dealId);
 
-        if (deal.getStatus() == DealStatus.ACTIVE) {
+        if (deal.getStatus() == DealStatus.ACTIVE || deal.getStatus() == DealStatus.COMPLETED) {
             return deal;
         }
-
-        String ref = (reference != null && !reference.isBlank())
-                ? reference
-                : deal.getPaystackRef();
-
-        if (ref == null || ref.isBlank()) {
-            throw new RuntimeException("No payment reference found. Please initiate payment first.");
+        if (deal.getStatus() != DealStatus.PAYMENT_PENDING) {
+            throw new RuntimeException("This deal is not awaiting payment");
         }
 
-        boolean paid = paystackService.verifyPayment(ref);
-
-        if (!paid) {
-            throw new RuntimeException("Payment not confirmed by Paystack yet. If you completed checkout, please try again in a moment.");
-        }
-
-        return activateDealAfterPayment(deal);
+        PaymentReference paid = paystackService.requirePaid(paystackService.referencesFor(deal), reference);
+        return activate(dealId, paid.getReference());
     }
 
     /**
-     * Called by the Paystack webhook whenever a charge.success event is received.
-     * This is independent of the frontend calling /verify-payment; Paystack
-     * app never calls verify-payment (closed early, crashed, no network, etc.).
+     * Called for every webhook whose signature has been checked. It covers the case where
+     * the app never calls verify-payment (closed early, crashed, no network).
      */
-    @Transactional
     public void handlePaystackWebhook(Map<String, Object> payload) {
         String event = (String) payload.get("event");
         if ("charge.success".equals(event)) {
             handleChargeSuccess(payload);
         } else if ("transfer.success".equals(event)) {
-            handleTransferSuccess(payload);
+            transactions.executeWithoutResult(status -> handleTransferSuccess(payload));
         }
     }
 
@@ -372,37 +361,43 @@ public class DealService {
         if (!(dataObj instanceof Map)) {
             return;
         }
-        Map<String, Object> data = (Map<String, Object>) dataObj;
-        String reference = (String) data.get("reference");
-
+        String reference = (String) ((Map<String, Object>) dataObj).get("reference");
         if (reference == null || reference.isBlank()) {
             return;
         }
 
-        if (reference.startsWith("NKOSO-REPAY-")) {
+        PaymentReference issued = paystackService.findReference(reference).orElse(null);
+        if (reference.startsWith("NKOSO-REPAY-") || (issued != null && issued.getRepaymentId() != null)) {
             repaymentService.handlePaystackCharge(reference);
             return;
         }
 
-        Deal deal = dealRepository.findByPaystackRef(reference).orElse(null);
-        if (deal == null) {
+        Deal deal = issued != null
+                ? dealRepository.findById(issued.getDealId()).orElse(null)
+                : dealRepository.findByPaystackRef(reference).orElse(null);
+        if (deal == null || deal.getStatus() != DealStatus.PAYMENT_PENDING) {
             return;
         }
 
-        // Re-fetch with lock to avoid racing with a concurrent verify-payment call
-        deal = dealRepository.findByIdForUpdate(deal.getId())
-                .orElseThrow(() -> new RuntimeException("Deal not found"));
-
-        if (deal.getStatus() == DealStatus.ACTIVE) {
-            return; // already processed, idempotent no-op
+        boolean paid = paystackService.referencesFor(deal).stream()
+                .filter(r -> r.getReference().equals(reference))
+                .anyMatch(paystackService::isPaid);
+        if (paid) {
+            activate(deal.getId(), reference);
         }
+    }
 
-        boolean paid = paystackService.verifyPayment(reference);
-        if (!paid) {
-            return;
-        }
-
-        activateDealAfterPayment(deal);
+    /** Activates a deal exactly once, however many callers confirm the same charge. */
+    private Deal activate(Integer dealId, String reference) {
+        return transactions.execute(status -> {
+            Deal deal = dealRepository.findByIdForUpdate(dealId)
+                    .orElseThrow(() -> new RuntimeException("Deal not found"));
+            if (deal.getStatus() != DealStatus.PAYMENT_PENDING) {
+                return deal;
+            }
+            deal.setPaystackRef(reference);
+            return activateDealAfterPayment(deal);
+        });
     }
 
     private void handleTransferSuccess(Map<String, Object> payload) {

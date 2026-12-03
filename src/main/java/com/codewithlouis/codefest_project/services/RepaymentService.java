@@ -14,6 +14,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+import com.codewithlouis.codefest_project.model.PaymentReference;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -31,6 +33,7 @@ public class RepaymentService {
     private final UserRepository userRepository;
     private final NotificationService notificationService;
     private final PaystackService paystackService;
+    private final TransactionTemplate transactions;
 
     public List<Repayment> generateRepaymentSchedule(Deal deal) {
         List<Repayment> schedule = new ArrayList<>();
@@ -123,39 +126,43 @@ public class RepaymentService {
 
     public Repayment verifyRepaymentPayment(Integer dealId, Integer repaymentId, String reference) {
         Repayment repayment = getRepaymentForDeal(dealId, repaymentId);
-
         if (repayment.getStatus() == RepaymentStatus.COLLECTED) {
             return repayment;
         }
-
-        String ref = (reference != null && !reference.isBlank())
-                ? reference
-                : repayment.getPaystackRef();
-
-        if (ref == null || ref.isBlank()) {
-            throw new RuntimeException("No repayment payment reference found. Please start payment first.");
-        }
-
-        if (!paystackService.verifyPayment(ref)) {
-            throw new RuntimeException("Repayment payment is not confirmed by Paystack yet.");
-        }
-
-        return markRepaymentCollected(repayment, ref);
+        PaymentReference paid = paystackService.requirePaid(paystackService.referencesFor(repayment), reference);
+        return collect(repaymentId, paid.getReference());
     }
 
     public void handlePaystackCharge(String reference) {
-        if (reference == null || reference.isBlank() || !reference.startsWith("NKOSO-REPAY-")) {
+        if (reference == null || reference.isBlank()) {
             return;
         }
-
-        Repayment repayment = repaymentRepository.findByPaystackRef(reference).orElse(null);
+        Repayment repayment = paystackService.findReference(reference)
+                .filter(r -> r.getRepaymentId() != null)
+                .flatMap(r -> repaymentRepository.findById(r.getRepaymentId()))
+                .or(() -> repaymentRepository.findByPaystackRef(reference))
+                .orElse(null);
         if (repayment == null || repayment.getStatus() == RepaymentStatus.COLLECTED) {
             return;
         }
-
-        if (paystackService.verifyPayment(reference)) {
-            markRepaymentCollected(repayment, reference);
+        boolean paid = paystackService.referencesFor(repayment).stream()
+                .filter(r -> r.getReference().equals(reference))
+                .anyMatch(paystackService::isPaid);
+        if (paid) {
+            collect(repayment.getId(), reference);
         }
+    }
+
+    /** Records a confirmed repayment exactly once. */
+    private Repayment collect(Integer repaymentId, String reference) {
+        return transactions.execute(status -> {
+            Repayment repayment = repaymentRepository.findByIdForUpdate(repaymentId)
+                    .orElseThrow(() -> new RuntimeException("Repayment not found"));
+            if (repayment.getStatus() == RepaymentStatus.COLLECTED) {
+                return repayment;
+            }
+            return markRepaymentCollected(repayment, reference);
+        });
     }
 
     @Scheduled(cron = "0 0 8 * * *")
