@@ -4,6 +4,7 @@ import com.codewithlouis.codefest_project.dto.LoginResponseDto;
 import com.codewithlouis.codefest_project.dto.LoginUserDto;
 import com.codewithlouis.codefest_project.dto.RegisterUserDto;
 import com.codewithlouis.codefest_project.model.RefreshToken;
+import com.codewithlouis.codefest_project.model.Role;
 import com.codewithlouis.codefest_project.model.User;
 import com.codewithlouis.codefest_project.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,7 @@ import java.util.Locale;
 @Service
 @RequiredArgsConstructor
 public class AuthenticationService {
+    private static final int MIN_PASSWORD_LENGTH = 8;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
@@ -24,6 +26,7 @@ public class AuthenticationService {
     private final AuthenticationManager authenticationManager;
 
     public User signup(RegisterUserDto input) {
+        validate(input);
         if (!input.getPassword().equals(input.getConfirmPassword())) {
             throw new RuntimeException("Passwords do not match");
         }
@@ -69,6 +72,19 @@ public class AuthenticationService {
         User user = userRepository.findByEmailIgnoreCase(normalizeEmail(email))
                 .orElseThrow(() -> new RuntimeException("User not found"));
         refreshTokenService.deleteByUser(user);
+    }
+
+    private void validate(RegisterUserDto input) {
+        // Admins are created directly in the database, never through the public API.
+        if (input.getRole() == null || input.getRole() == Role.ADMIN) {
+            throw new IllegalArgumentException("Role must be OWNER, INVESTOR or BOTH");
+        }
+        if (input.getName() == null || input.getName().isBlank()) {
+            throw new IllegalArgumentException("Name is required");
+        }
+        if (input.getPassword() == null || input.getPassword().length() < MIN_PASSWORD_LENGTH) {
+            throw new IllegalArgumentException("Password must be at least " + MIN_PASSWORD_LENGTH + " characters");
+        }
     }
 
     private String normalizeEmail(String email) {

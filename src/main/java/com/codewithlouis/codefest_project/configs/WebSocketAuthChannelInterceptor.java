@@ -20,11 +20,15 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
     private final UserDetailsService userDetailsService;
     private final com.codewithlouis.codefest_project.services.ChatPresenceService chatPresenceService;
 
+    private final com.codewithlouis.codefest_project.services.TokenBlacklistService tokenBlacklistService;
+
     public WebSocketAuthChannelInterceptor(
+            com.codewithlouis.codefest_project.services.TokenBlacklistService tokenBlacklistService,
             JwtService jwtService,
             UserDetailsService userDetailsService,
             com.codewithlouis.codefest_project.services.ChatPresenceService chatPresenceService
     ) {
+        this.tokenBlacklistService = tokenBlacklistService;
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
         this.chatPresenceService = chatPresenceService;
@@ -41,7 +45,8 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
                     String username = jwtService.extractUsername(token);
                     if (username != null) {
                         UserDetails userDetails = userDetailsService.loadUserByUsername(username);
-                        if (jwtService.isTokenValid(token, userDetails)) {
+                        if (!tokenBlacklistService.isBlacklisted(token) && userDetails.isEnabled()
+                                && jwtService.isTokenValid(token, userDetails)) {
                             UsernamePasswordAuthenticationToken authentication =
                                     new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
                             accessor.setUser(authentication);
