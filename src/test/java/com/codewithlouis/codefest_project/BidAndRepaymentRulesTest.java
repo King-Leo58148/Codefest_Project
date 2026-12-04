@@ -80,6 +80,46 @@ class BidAndRepaymentRulesTest extends PaystackTestSupport {
         assertEquals(200, placeBid(terms(500, "FIXED", 50, 5)));
     }
 
+    /** A business that declares no income: a share of it would repay nothing. */
+    private void noIncome() {
+        Pitch p = pitches.findById(open.getId()).orElseThrow();
+        p.setMonthlyIncome(0.0);
+        pitches.save(p);
+    }
+
+    @Test
+    void aRevenueShareBidOnAPitchWithNoIncomeIsRefused() throws Exception {
+        noIncome();
+        long before = bids.count();
+        assertEquals(400, placeBid(terms(500, "REVENUE_SHARE", 10, 5)));
+        assertEquals(before, bids.count());
+        assertEquals(200, placeBid(terms(500, "EQUITY", 10, null)));
+        assertEquals(200, placeBid(terms(500, "FIXED", 50, 5)));
+    }
+
+    @Test
+    void aCounterToARevenueShareOnAPitchWithNoIncomeIsRefused() throws Exception {
+        noIncome();
+        assertEquals(400, putAs(owner, "/api/bids/{id}/counter", terms(700, "REVENUE_SHARE", 10, 5), first.getId()));
+        assertEquals(ReturnType.FIXED, reload(first).getReturnType());
+        assertEquals(500.0, reload(first).getAmount());
+        assertEquals(200, putAs(owner, "/api/bids/{id}/counter", terms(700, "EQUITY", 10, null), first.getId()));
+        assertEquals(200, putAs(investor, "/api/bids/{id}/counter", terms(600, "FIXED", 50, 5), first.getId()));
+    }
+
+    @Test
+    void aRevenueShareOnAPitchWithNoIncomeCannotBeAccepted() throws Exception {
+        second.setReturnType(ReturnType.REVENUE_SHARE);
+        second.setReturnValue(10.0);
+        bids.save(second); // offered while the business still declared an income
+        noIncome();
+        assertEquals(400, accept(owner, second));
+        assertEquals(0, dealsOnOpenPitch());
+        assertEquals(BidStatus.PENDING, reload(first).getStatus());
+        assertEquals(200, accept(owner, first));
+        assertEquals(1, dealsOnOpenPitch());
+    }
+
     @Test
     void anOldBidWithoutATimelineCannotBePaidFor() throws Exception {
         Bid bad = deal.getBid();

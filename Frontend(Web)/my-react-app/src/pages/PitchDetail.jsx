@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { MapPin, ArrowLeft } from 'lucide-react'
 import api from '../api'
 import { currentUser, isInvestor, errorMessage } from '../lib/session'
+import { isSameUser } from '../lib/identity'
 import TermsForm from '../components/bids/TermsForm'
 import BidActions from '../components/bids/BidActions'
 import { describeTerms } from '../components/bids/terms'
@@ -25,7 +26,7 @@ function PitchDetail() {
         const response = await api.get(`/api/pitches/${id}`)
         if (cancelled) return
         setPitch(response.data)
-        if (me && response.data.owner?.email === me.email) {
+        if (isSameUser(response.data.owner, me)) {
           const bidRes = await api.get(`/api/pitches/${id}/bids`)
           if (!cancelled) setBids(bidRes.data || [])
         }
@@ -40,7 +41,7 @@ function PitchDetail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
-  const isMine = !!me && pitch?.owner?.email === me.email
+  const isMine = isSameUser(pitch?.owner, me)
   const canBid = !!me && !isMine && isInvestor(me.role) && pitch?.status === 'LIVE'
 
   const placeBid = async (payload) => {
@@ -169,7 +170,7 @@ function PitchDetail() {
               </div>
               <div className="flex items-center justify-between text-sm">
                 <p className="text-slate-500">Platform Fee</p>
-                <p className="font-medium text-slate-900">1%</p>
+                <p className="font-medium text-slate-900">1% (max GH₵ 100)</p>
               </div>
             </div>
 

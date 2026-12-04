@@ -31,6 +31,8 @@ public abstract class PaystackTestSupport extends ApiTestSupport {
     /** bodies of every transfer request */
     protected final List<Map<String, Object>> transfers = new CopyOnWriteArrayList<>();
     protected volatile boolean transfersFail;
+    /** Runs once, while the next checkout is being opened at Paystack (before its answer returns). */
+    protected volatile java.util.concurrent.Callable<?> duringNextInitialize;
 
     protected User owner, investor, stranger, admin;
     protected Deal deal;
@@ -41,12 +43,16 @@ public abstract class PaystackTestSupport extends ApiTestSupport {
         charges.clear();
         transfers.clear();
         transfersFail = false;
+        duringNextInitialize = null;
         when(paystackHttp.exchange(anyString(), any(HttpMethod.class), any(HttpEntity.class), eq(Map.class)))
                 .thenAnswer(call -> {
                     String url = call.getArgument(0);
                     Map<String, Object> body = (Map<String, Object>) ((HttpEntity<?>) call.getArgument(2)).getBody();
                     Map<String, Object> data;
                     if (url.endsWith("/transaction/initialize")) {
+                        java.util.concurrent.Callable<?> during = duringNextInitialize;
+                        duringNextInitialize = null;
+                        if (during != null) during.call();
                         data = Map.of("reference", body.get("reference"), "authorization_url", "https://pay.test");
                     } else if (url.contains("/transaction/verify/")) {
                         String reference = url.substring(url.lastIndexOf('/') + 1);

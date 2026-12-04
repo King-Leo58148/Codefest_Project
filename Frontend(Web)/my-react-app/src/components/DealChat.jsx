@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Stomp } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 import { currentUser } from '../lib/session';
+import { isSameUser } from '../lib/identity';
 import api from '../api';
 import BASE_URL from '../config';
 
@@ -12,7 +13,8 @@ export default function DealChat({ dealId }) {
   const [otherPartyOnline, setOtherPartyOnline] = useState(false);
   const stompClient = useRef(null);
   const messagesEndRef = useRef(null);
-  const currentUserEmail = currentUser()?.email;
+  const me = currentUser();
+  const currentUserEmail = me?.email;
 
   const scrollToBottom = () => {
     setTimeout(() => {
@@ -120,7 +122,7 @@ export default function DealChat({ dealId }) {
           </div>
         )}
         {messages.map((msg, i) => {
-          const isMe = msg.sender?.email === currentUserEmail;
+          const isMe = isSameUser(msg.sender, me);
           return (
             <div key={i} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
               <span className="text-[10px] uppercase font-semibold tracking-wider text-slate-400 mb-1 px-1">

@@ -6,8 +6,10 @@ import com.codewithlouis.codefest_project.model.RepaymentStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -25,4 +27,14 @@ public interface RepaymentRepository extends JpaRepository<Repayment, Integer> {
     List<Repayment> findByStatusAndDueDateLessThanEqual(RepaymentStatus status, LocalDate date);
     List<Repayment> findByStatus(RepaymentStatus status);
     Optional<Repayment> findByPaystackRef(String paystackRef);
+
+    /**
+     * Records a newly issued checkout on an instalment that has not been collected, touching
+     * no other column. Returns 0 if it was collected meanwhile.
+     */
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Repayment r SET r.paystackRef = :reference WHERE r.id = :id "
+            + "AND r.status <> com.codewithlouis.codefest_project.model.RepaymentStatus.COLLECTED")
+    int recordCheckoutWhileUncollected(@Param("id") Integer id, @Param("reference") String reference);
 }

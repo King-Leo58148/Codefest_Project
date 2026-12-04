@@ -77,4 +77,4 @@ jobs:
             RANGE="$(git merge-base origin/main "$HEAD_SHA")..$HEAD_SHA"
           fi
           echo "Scanning $RANGE"
-          ./gitleaks git . --log-opts="$RANGE" --redact --verbose
+          ./gitleaks git . --config .gitleaks.toml --log-opts="$RANGE" --redact --verbose

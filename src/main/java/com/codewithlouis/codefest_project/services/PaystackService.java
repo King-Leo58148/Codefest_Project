@@ -56,11 +56,9 @@ public class PaystackService {
             throw new BusinessRuleException("This deal has no repayment terms. Please negotiate a new bid.");
         }
 
-        if (bid.getReturnType() == ReturnType.REVENUE_SHARE
-                && Math.round(deal.getPitch().getMonthlyIncome() * bid.getReturnValue()) < 1) {
-            throw new com.codewithlouis.codefest_project.exceptions.BusinessRuleException(
-                    "A revenue share of this business's declared income would repay nothing. Please negotiate a new bid.");
-        }
+        // kept for deals agreed before bidding applied the same rule
+        RevenueShare.requireRepaysSomething(bid.getReturnType(), bid.getReturnValue(),
+                deal.getPitch().getMonthlyIncome());
 
         double dealAmount = deal.getBid().getAmount();
         double platformFee = calculatePlatformFee(dealAmount);
@@ -97,10 +95,11 @@ public class PaystackService {
 
         String reference = (String) responseData.get("reference");
         paymentReferences.save(new PaymentReference(reference, deal.getId(), null, amountInPesewas));
-        deal.setPaystackRef(reference);
-        deal.setPlatformFee(platformFee);
-        deal.setNetDisbursementAmount(dealAmount);
-        dealRepository.save(deal);
+        // `deal` was read before the round trip to Paystack and may be stale by now (the webhook or
+        // verify-payment can have activated it meanwhile), so it is never saved back whole.
+        if (dealRepository.recordCheckoutWhileAwaitingPayment(deal.getId(), reference, platformFee, dealAmount) == 0) {
+            throw new BusinessRuleException("This deal is no longer awaiting payment. Please refresh.");
+        }
 
         return responseData;
     }
