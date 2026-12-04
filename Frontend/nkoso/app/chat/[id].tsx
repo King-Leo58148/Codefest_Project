@@ -17,7 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { tokenStore } from '@/services/tokenStore';
 import { useTheme } from '@/store/themeStore';
 import { getDealMessages, sendDealMessage, getDeal, getChatStatus } from '@/services/api';
 import { BASE_URL } from '@/services/backendClient';
@@ -100,7 +100,7 @@ export default function FullPageChatScreen() {
 
         // Must match the key used by persistAuthSession() in services/api.ts,
         // and the STOMP endpoint registered in WebSocketConfig ("/ws").
-        const token = await AsyncStorage.getItem('token');
+        const token = await tokenStore.get('token');
         const wsUrl = `${BASE_URL}/ws`;
 
         const client = new Client({
@@ -134,7 +134,6 @@ export default function FullPageChatScreen() {
           };
 
           client.subscribe(`/topic/deal/${dealId}`, handleIncomingMsg);
-          client.subscribe(`/topic/deal.${dealId}`, handleIncomingMsg);
 
           client.subscribe(`/topic/deal/${dealId}/status`, (statusMsg) => {
             if (!isMounted) return;

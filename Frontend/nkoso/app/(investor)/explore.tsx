@@ -93,7 +93,7 @@ export default function ExploreScreen() {
       p.businessName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.industry.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.location.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.summary.toLowerCase().includes(searchQuery.toLowerCase());
+      (p.shortDescription || p.description || '').toLowerCase().includes(searchQuery.toLowerCase());
     return matchesIndustry && matchesSearch;
   });
 

@@ -39,6 +39,8 @@ function digitsOnly(value: string | undefined): string | undefined {
   return trimmed ? trimmed.replace(/\D/g, '') : undefined;
 }
 
+export type GhanaCardResult = 'VERIFIED' | 'PENDING' | 'FAILED';
+
 function readOptionalString(response: unknown, key: string): string | undefined {
   if (!response || typeof response !== 'object' || !(key in response)) {
     return undefined;
@@ -189,23 +191,17 @@ export function createAccountApi(request: RequestFn, normalizeUser: NormalizeUse
       return normalizeUser(response);
     },
 
-    async verifyGhanaCard(cardNumber: string, asset: VerificationAsset): Promise<boolean> {
+    /** VERIFIED, PENDING (waiting for an admin to review the card) or FAILED. */
+    async verifyGhanaCard(cardNumber: string, asset: VerificationAsset): Promise<GhanaCardResult> {
       const response = await request('/api/verify/ghana-card', {
         method: 'POST',
         body: buildGhanaCardVerificationFormData(cardNumber, asset) as BodyInit,
       });
 
-      const verified = readBooleanFlag(response, 'verified');
-      if (verified != null) {
-        return verified;
+      if (readBooleanFlag(response, 'verified') ?? readBooleanFlag(response, 'success')) {
+        return 'VERIFIED';
       }
-
-      const success = readBooleanFlag(response, 'success');
-      if (success != null) {
-        return success;
-      }
-
-      return false;
+      return readOptionalString(response, 'status') === 'PENDING' ? 'PENDING' : 'FAILED';
     },
   };
 }

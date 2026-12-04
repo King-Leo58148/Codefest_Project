@@ -97,15 +97,18 @@ export default function VerificationScreen() {
     setStatusMessage("Submitting Ghana Card verification...");
 
     try {
-      const verified = await verifyGhanaCard(cardNumber.trim(), asset);
-      if (!verified) {
+      const result = await verifyGhanaCard(cardNumber.trim(), asset);
+      if (result === "FAILED") {
         setError("Ghana Card verification failed. Please check your details and try again.");
         setStatusMessage("");
         return;
       }
       await refreshUser();
-      setStatusMessage("Ghana Card verified successfully.");
-      Alert.alert("Verification submitted", "Ghana Card submitted successfully.");
+      const message = result === "PENDING"
+        ? "Ghana Card submitted. It will be verified once our team has reviewed it."
+        : "Ghana Card verified successfully.";
+      setStatusMessage(message);
+      Alert.alert("Verification submitted", message);
     } catch (err: any) {
       setError(err?.message || "Check your input.");
       setStatusMessage("");

@@ -125,7 +125,7 @@ export default function OwnerProfileScreen() {
               <View style={styles.vItemContent}>
                 <Text style={[styles.vItemTitle, { color: colors.textPrimary }]}>Mobile Money Account</Text>
                 <Text style={[styles.vItemSub, { color: colors.textSecondary }]}>
-                  {user?.momoNumber ? `${user.momoNumber} (${user.momoProvider})` : 'Set up disbursement MoMo'}
+                  {user?.momoNumber ? `${user.momoNumber} (MTN MoMo)` : 'Set up disbursement MoMo'}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />

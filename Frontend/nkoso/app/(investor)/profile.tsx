@@ -125,7 +125,7 @@ export default function InvestorProfileScreen() {
               <View style={styles.vItemContent}>
                 <Text style={[styles.vItemTitle, { color: colors.textPrimary }]}>Payout Mobile Money</Text>
                 <Text style={[styles.vItemSub, { color: colors.textSecondary }]}>
-                  {user?.momoNumber ? `${user.momoNumber} (${user.momoProvider})` : 'Set up MoMo payout account'}
+                  {user?.momoNumber ? `${user.momoNumber} (MTN MoMo)` : 'Set up MoMo payout account'}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />

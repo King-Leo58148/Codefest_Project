@@ -106,13 +106,13 @@ export default function AdminPitchesScreen() {
                   </View>
                   <View style={styles.metricItem}>
                     <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>Min Invest</Text>
-                    <Text style={[styles.metricValue, { color: colors.textPrimary }]}>GH₵{pitch.minInvestment?.toLocaleString()}</Text>
+                    <Text style={[styles.metricValue, { color: colors.textPrimary }]}>GH₵{pitch.minimumInvestment?.toLocaleString()}</Text>
                   </View>
                 </View>
 
-                {pitch.summary ? (
+                {pitch.shortDescription ? (
                   <Text style={[styles.summary, { color: colors.textSecondary }]} numberOfLines={3}>
-                    {pitch.summary}
+                    {pitch.shortDescription}
                   </Text>
                 ) : null}
 
