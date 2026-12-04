@@ -12,7 +12,7 @@ function MyPitches() {
   useEffect(() => {
     async function fetchPitches() {
       try {
-        const response = await api.get('/api/pitches/my-pitches')
+        const response = await api.get('/api/pitches/mine')
         setPitches(response.data)
       } catch (err) {
         setError('Failed to load your pitches.')

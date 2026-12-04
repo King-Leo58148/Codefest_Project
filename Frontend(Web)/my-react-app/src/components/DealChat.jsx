@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Stomp } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
+import { currentUser } from '../lib/session';
 import api from '../api';
 import BASE_URL from '../config';
 
@@ -11,7 +12,7 @@ export default function DealChat({ dealId }) {
   const [otherPartyOnline, setOtherPartyOnline] = useState(false);
   const stompClient = useRef(null);
   const messagesEndRef = useRef(null);
-  const currentUserEmail = localStorage.getItem('userEmail');
+  const currentUserEmail = currentUser()?.email;
 
   useEffect(() => {
     let cancelled = false;
@@ -122,7 +123,7 @@ export default function DealChat({ dealId }) {
           return (
             <div key={i} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
               <span className="text-[10px] uppercase font-semibold tracking-wider text-slate-400 mb-1 px-1">
-                {isMe ? 'You' : msg.sender?.fullName || 'User'} • {new Date(msg.sentAt || Date.now()).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                {isMe ? 'You' : msg.sender?.name || 'User'} • {new Date(msg.sentAt || Date.now()).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
               </span>
               <div className={`px-4 py-2 text-sm rounded-2xl max-w-[85%] ${isMe ? 'bg-slate-900 text-white rounded-br-none' : 'bg-white border border-slate-200 text-slate-800 rounded-bl-none shadow-sm'}`}>
                 {msg.content}

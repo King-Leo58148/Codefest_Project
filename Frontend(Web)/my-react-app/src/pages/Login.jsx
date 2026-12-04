@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../api'
+import { startSession, errorMessage } from '../lib/session'
 
 function Login() {
   const [email, setEmail] = useState('')
@@ -16,22 +17,10 @@ function Login() {
     setLoading(true)
     try {
       const response = await api.post('/auth/login', { email, password })
-      if (response.data && response.data.accessToken) {
-        localStorage.setItem('token', response.data.accessToken)
-        if (response.data.refreshToken) {
-          localStorage.setItem('refreshToken', response.data.refreshToken)
-        }
-        // DealChat needs this to tell "my" messages from the other party's.
-        localStorage.setItem('userEmail', response.data.email || email)
-        if (response.data.role) {
-          localStorage.setItem('userRole', response.data.role)
-        }
-        navigate('/dashboard')
-      } else {
-        setError('Login failed: Invalid response from server')
-      }
+      await startSession(response.data)
+      navigate('/dashboard')
     } catch (err) {
-      setError(err.response?.data?.error || err.response?.data?.message || 'Invalid email or password')
+      setError(errorMessage(err, err.message || 'Invalid email or password'))
     } finally {
       setLoading(false)
     }
