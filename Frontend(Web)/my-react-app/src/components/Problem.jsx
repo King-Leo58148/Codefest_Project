@@ -4,7 +4,7 @@ import { useRef, useEffect, useState } from 'react';
 import { motion, useInView } from 'motion/react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, Cell, Legend
+  ResponsiveContainer, Legend
 } from 'recharts';
 
 // Real cited data — IFC / World Bank / GSS sources
@@ -52,7 +52,7 @@ function StatCounter({ value, suffix = '', prefix = '', decimals = 0, label, sou
   );
 }
 
-const CustomTooltip = ({ active, payload, label }) => {
+const CustomTooltip = ({ active, payload}) => {
   if (active && payload && payload.length) {
     return (
       <div className="bg-navy rounded-xl px-4 py-3 shadow-xl border border-white/10 text-sm">
@@ -219,3 +219,4 @@ export default function Problem() {
     </section>
   );
 }
+

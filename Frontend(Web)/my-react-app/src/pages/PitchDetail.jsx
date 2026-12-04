@@ -49,7 +49,7 @@ function PitchDetail() {
       setBidSuccess('Your bid has been sent to the business owner.')
       setTimeout(() => navigate('/my-bids'), 2000)
     } catch (err) {
-      throw new Error(errorMessage(err, 'Failed to place bid.'))
+      throw new Error(errorMessage(err, 'Failed to place bid.'), { cause: err })
     }
   }
 

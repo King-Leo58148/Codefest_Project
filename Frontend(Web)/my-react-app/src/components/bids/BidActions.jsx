@@ -33,7 +33,7 @@ function BidActions({ bid, me, onChange }) {
       setCountering(false)
       onChange?.(res.data)
     } catch (err) {
-      throw new Error(errorMessage(err, 'Could not send the counter-offer.'))
+      throw new Error(errorMessage(err, 'Could not send the counter-offer.'), { cause: err })
     }
   }
 

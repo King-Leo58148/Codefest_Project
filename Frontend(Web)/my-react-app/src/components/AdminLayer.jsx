@@ -116,7 +116,7 @@ export default function AdminLayer() {
             <div className="mt-6 pt-6 border-t border-border">
               <p className="text-text-sec text-xs uppercase tracking-widest font-semibold mb-3">Deal Status Flow</p>
               <div className="flex flex-wrap gap-2">
-                {['PENDING_MFI', 'MFI_APPROVED', 'PAYMENT_PENDING', 'ACTIVE', 'COMPLETED'].map((s, i) => (
+                {['PENDING_MFI', 'MFI_APPROVED', 'PAYMENT_PENDING', 'ACTIVE', 'COMPLETED'].map((s) => (
                   <span
                     key={s}
                     className="text-[10px] font-mono px-2 py-1 rounded-lg border"
@@ -137,3 +137,4 @@ export default function AdminLayer() {
     </section>
   );
 }
+

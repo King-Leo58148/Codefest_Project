@@ -15,13 +15,7 @@ function Dashboard() {
   const [deals, setDeals] = useState([])
   const [activity, setActivity] = useState([])
   const [loading, setLoading] = useState(true)
-  const [role, setRole] = useState('')
-
-  useEffect(() => {
-    const r = currentUser()?.role || ''
-    setRole(r)
-    fetchData(r)
-  }, [])
+  const [role] = useState(() => currentUser()?.role || '')
 
   async function fetchData(r) {
     try {
@@ -46,6 +40,11 @@ function Dashboard() {
       setLoading(false)
     }
   }
+
+  useEffect(() => {
+    fetchData(role)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const quickActions = role === 'ADMIN'
     ? [

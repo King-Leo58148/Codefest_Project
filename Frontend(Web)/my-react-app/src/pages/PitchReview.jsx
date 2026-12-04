@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { motion } from 'motion/react'
 import { FileText, CheckCircle, XCircle, Clock, CheckCheck, Search } from 'lucide-react'
 import api from '../api'
 import BlurFade from '../components/magic/BlurFade'

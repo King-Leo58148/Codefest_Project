@@ -14,6 +14,12 @@ export default function DealChat({ dealId }) {
   const messagesEndRef = useRef(null);
   const currentUserEmail = currentUser()?.email;
 
+  const scrollToBottom = () => {
+    setTimeout(() => {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, 100);
+  };
+
   useEffect(() => {
     let cancelled = false;
 
@@ -80,11 +86,6 @@ export default function DealChat({ dealId }) {
     };
   }, [dealId, currentUserEmail]);
 
-  const scrollToBottom = () => {
-    setTimeout(() => {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, 100);
-  };
 
   const handleSend = async (e) => {
     e.preventDefault();
@@ -123,7 +124,7 @@ export default function DealChat({ dealId }) {
           return (
             <div key={i} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
               <span className="text-[10px] uppercase font-semibold tracking-wider text-slate-400 mb-1 px-1">
-                {isMe ? 'You' : msg.sender?.name || 'User'} • {new Date(msg.sentAt || Date.now()).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                {isMe ? 'You' : msg.sender?.name || 'User'} • {msg.sentAt ? new Date(msg.sentAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 'now'}
               </span>
               <div className={`px-4 py-2 text-sm rounded-2xl max-w-[85%] ${isMe ? 'bg-slate-900 text-white rounded-br-none' : 'bg-white border border-slate-200 text-slate-800 rounded-bl-none shadow-sm'}`}>
                 {msg.content}

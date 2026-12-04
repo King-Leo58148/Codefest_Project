@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "../../lib/utils";
 
 function MousePosition() {
@@ -165,9 +165,11 @@ export const Particles = ({
     rafID.current = window.requestAnimationFrame(animateRef.current);
   };
 
-  initCanvasRef.current = initCanvas;
-  onMouseMoveRef.current = onMouseMove;
-  animateRef.current = animate;
+  useEffect(() => {
+    initCanvasRef.current = initCanvas;
+    onMouseMoveRef.current = onMouseMove;
+    animateRef.current = animate;
+  });
 
   return (
     <div className={cn("pointer-events-none", className)} ref={canvasContainerRef} aria-hidden="true" {...props}>
@@ -177,3 +179,4 @@ export const Particles = ({
 };
 
 export default Particles;
+

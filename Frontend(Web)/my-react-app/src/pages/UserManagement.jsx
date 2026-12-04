@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Users, Search, UserCheck, ShieldAlert, CheckCircle2, XCircle } from 'lucide-react'
+import { Users, Search, ShieldAlert, CheckCircle2 } from 'lucide-react'
 import api from '../api'
 import BlurFade from '../components/magic/BlurFade'
 
