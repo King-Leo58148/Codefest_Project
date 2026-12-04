@@ -1,11 +1,10 @@
 services:
   - type: web
     name: codefest-backend
-    env: java
+    runtime: docker
+    dockerfilePath: ./Dockerfile
     plan: free
     region: oregon
-    buildCommand: ./mvnw -DskipTests package
-    startCommand: java -jar target/Codefest_Project-0.0.1-SNAPSHOT.jar
     envVars:
       - key: PORT
         value: 10000
