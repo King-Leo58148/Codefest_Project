@@ -1,5 +1,7 @@
 package com.codewithlouis.codefest_project.services;
 
+import com.codewithlouis.codefest_project.exceptions.BusinessRuleException;
+import com.codewithlouis.codefest_project.exceptions.NotFoundException;
 import com.codewithlouis.codefest_project.model.*;
 import com.codewithlouis.codefest_project.repository.*;
 import lombok.RequiredArgsConstructor;
@@ -37,15 +39,15 @@ public class DealService {
     private User getCurrentUser() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         return userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
     }
 
     public Deal createDeal(Integer bidId) {
         Bid bid = bidRepository.findById(bidId)
-                .orElseThrow(() -> new RuntimeException("Bid not found"));
+                .orElseThrow(() -> new NotFoundException("Bid not found"));
 
         if (dealRepository.findByBidId(bidId).isPresent()) {
-            throw new RuntimeException("Deal already exists for this bid");
+            throw new BusinessRuleException("Deal already exists for this bid");
         }
 
         Deal deal = new Deal();
@@ -89,7 +91,7 @@ public class DealService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new AccessDeniedException("User not found"));
         Deal deal = dealRepository.findById(dealId)
-                .orElseThrow(() -> new RuntimeException("Deal not found"));
+                .orElseThrow(() -> new NotFoundException("Deal not found"));
 
         if (!deal.getOwner().getEmail().equals(email) &&
                 !deal.getInvestor().getEmail().equals(email) &&
@@ -118,15 +120,15 @@ public class DealService {
         User currentUser = getCurrentUser();
 
         Deal deal = dealRepository.findByIdForUpdate(dealId)
-                .orElseThrow(() -> new RuntimeException("Deal not found"));
+                .orElseThrow(() -> new NotFoundException("Deal not found"));
 
         if (!deal.getOwner().getEmail().equals(currentUser.getEmail()) &&
                 !deal.getInvestor().getEmail().equals(currentUser.getEmail())) {
-            throw new RuntimeException("You are not part of this deal");
+            throw new AccessDeniedException("You are not part of this deal");
         }
 
         if (deal.getStatus() != DealStatus.PENDING_SIGNATURES) {
-            throw new RuntimeException("This deal is not pending signatures");
+            throw new BusinessRuleException("This deal is not pending signatures");
         }
 
         if (currentUser.getEmail().equals(deal.getOwner().getEmail())) {
@@ -160,14 +162,14 @@ public class DealService {
         User currentUser = getCurrentUser();
 
         if (currentUser.getRole() != Role.ADMIN) {
-            throw new RuntimeException("Only admins can approve MFI");
+            throw new AccessDeniedException("Only admins can approve MFI");
         }
 
         Deal deal = dealRepository.findById(dealId)
-                .orElseThrow(() -> new RuntimeException("Deal not found"));
+                .orElseThrow(() -> new NotFoundException("Deal not found"));
 
         if (deal.getStatus() != DealStatus.PENDING_MFI) {
-            throw new RuntimeException("This deal is not pending MFI review");
+            throw new BusinessRuleException("This deal is not pending MFI review");
         }
 
         deal.setMfiApproved(true);
@@ -188,14 +190,14 @@ public class DealService {
         User currentUser = getCurrentUser();
 
         if (currentUser.getRole() != Role.ADMIN) {
-            throw new RuntimeException("Only admins can reject MFI");
+            throw new AccessDeniedException("Only admins can reject MFI");
         }
 
         Deal deal = dealRepository.findById(dealId)
-                .orElseThrow(() -> new RuntimeException("Deal not found"));
+                .orElseThrow(() -> new NotFoundException("Deal not found"));
 
         if (deal.getStatus() != DealStatus.PENDING_MFI) {
-            throw new RuntimeException("This deal is not pending MFI review");
+            throw new BusinessRuleException("This deal is not pending MFI review");
         }
 
         deal.setMfiApproved(false);
@@ -227,18 +229,18 @@ public class DealService {
     // on the message-handling thread — the sender comes from the STOMP Principal.
     public Message sendMessage(Integer dealId, String content, String senderEmail) {
         User sender = userRepository.findByEmail(senderEmail)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
         return sendMessage(dealId, content, sender);
     }
 
     private Message sendMessage(Integer dealId, String content, User sender) {
         Deal deal = dealRepository.findById(dealId)
-                .orElseThrow(() -> new RuntimeException("Deal not found"));
+                .orElseThrow(() -> new NotFoundException("Deal not found"));
 
         boolean isParty = sender.getEmail().equals(deal.getOwner().getEmail())
                 || sender.getEmail().equals(deal.getInvestor().getEmail());
         if (!isParty) {
-            throw new RuntimeException("You are not a party to this deal");
+            throw new AccessDeniedException("You are not a party to this deal");
         }
 
         User otherParty = sender.getEmail().equals(deal.getOwner().getEmail())
@@ -325,7 +327,7 @@ public class DealService {
         Deal deal = getDeal(dealId);
 
         if (!deal.getInvestor().getEmail().equals(currentUser.getEmail())) {
-            throw new RuntimeException("Only the investor can initiate payment");
+            throw new AccessDeniedException("Only the investor can initiate payment");
         }
 
         return paystackService.initializePayment(deal);
@@ -338,7 +340,7 @@ public class DealService {
             return deal;
         }
         if (deal.getStatus() != DealStatus.PAYMENT_PENDING) {
-            throw new RuntimeException("This deal is not awaiting payment");
+            throw new BusinessRuleException("This deal is not awaiting payment");
         }
 
         PaymentReference paid = paystackService.requirePaid(paystackService.referencesFor(deal), reference);
@@ -395,7 +397,7 @@ public class DealService {
     private Deal activate(Integer dealId, String reference) {
         transactions.executeWithoutResult(status -> {
             Deal deal = dealRepository.findByIdForUpdate(dealId)
-                    .orElseThrow(() -> new RuntimeException("Deal not found"));
+                    .orElseThrow(() -> new NotFoundException("Deal not found"));
             if (deal.getStatus() == DealStatus.PAYMENT_PENDING) {
                 deal.setPaystackRef(reference);
                 activateDealAfterPayment(deal);

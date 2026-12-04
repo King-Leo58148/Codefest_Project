@@ -1,5 +1,6 @@
 package com.codewithlouis.codefest_project.services;
 
+import com.codewithlouis.codefest_project.exceptions.NotFoundException;
 import com.codewithlouis.codefest_project.dto.ProfileUpdateRequest;
 import com.codewithlouis.codefest_project.model.User;
 import com.codewithlouis.codefest_project.repository.UserRepository;
@@ -23,7 +24,7 @@ public class ProfileService {
         }
 
         User user = userRepository.findByEmailIgnoreCase(normalizeEmail(authenticatedEmail))
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
 
         updateName(user, request.getName());
         updatePassword(user, request);

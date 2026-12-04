@@ -1,6 +1,7 @@
 package com.codewithlouis.codefest_project.services;
 
 
+import com.codewithlouis.codefest_project.exceptions.NotFoundException;
 import com.codewithlouis.codefest_project.configs.MomoConfig;
 import com.codewithlouis.codefest_project.dto.MomoVerificationResponse;
 import com.codewithlouis.codefest_project.model.User;
@@ -11,7 +12,8 @@ import org.springframework.http.*;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.RestClientException;
+import com.codewithlouis.codefest_project.exceptions.ServiceUnavailableException;
 import org.springframework.web.client.RestTemplate;
 
 @Service
@@ -47,9 +49,9 @@ public class MomoVerificationService {
             isActive = response.getStatusCode().is2xxSuccessful();
         } catch (HttpClientErrorException.NotFound e) {
             isActive = false;
-        } catch (HttpServerErrorException e) {
-            log.error("MoMo sandbox unavailable, falling back to mock: {}", e.getMessage());
-            return mockVerify(momoNumber);
+        } catch (RestClientException e) {
+            log.error("MoMo verification is unavailable", e);
+            throw new ServiceUnavailableException("MoMo verification is unavailable. Please try again later.");
         }
 
         return finalizeVerification(momoNumber, isActive);
@@ -66,7 +68,7 @@ public class MomoVerificationService {
         if (isActive) {
             String email = SecurityContextHolder.getContext().getAuthentication().getName();
             User user = userRepository.findByEmail(email)
-                    .orElseThrow(() -> new RuntimeException("User not found"));
+                    .orElseThrow(() -> new NotFoundException("User not found"));
             user.setMomoNumber(momoNumber);
             user.setMomoVerified(true);
             userRepository.save(user);

@@ -12,6 +12,6 @@ import java.lang.annotation.Target;
 @Target(ElementType.FIELD)
 @Retention(RetentionPolicy.RUNTIME)
 @JacksonAnnotationsInside
-@JsonIgnoreProperties({"email", "username", "ghanaCardNumber", "momoNumber", "authorities", "suspended", "emailVerified"})
+@JsonIgnoreProperties({"email", "username", "ghanaCardNumber", "ghanaCardStatus", "momoNumber", "authorities", "suspended", "emailVerified"})
 public @interface PublicProfile {
 }

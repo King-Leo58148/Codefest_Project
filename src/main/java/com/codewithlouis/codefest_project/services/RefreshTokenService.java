@@ -1,5 +1,6 @@
 package com.codewithlouis.codefest_project.services;
 
+import org.springframework.security.authentication.BadCredentialsException;
 import com.codewithlouis.codefest_project.model.RefreshToken;
 import com.codewithlouis.codefest_project.model.User;
 import com.codewithlouis.codefest_project.repository.RefreshTokenRepository;
@@ -35,7 +36,7 @@ public class RefreshTokenService {
     public RefreshToken verifyExpiration(RefreshToken token) {
         if (token.getExpiryDate().isBefore(Instant.now())) {
             refreshTokenRepository.delete(token);
-            throw new RuntimeException("Refresh token expired. Please log in again.");
+            throw new BadCredentialsException("Refresh token expired. Please log in again.");
         }
         return token;
     }

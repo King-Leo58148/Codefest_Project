@@ -1,13 +1,20 @@
 package com.codewithlouis.codefest_project.services;
 
+import com.codewithlouis.codefest_project.dto.PendingVerification;
+import com.codewithlouis.codefest_project.dto.VerificationResponse;
+import com.codewithlouis.codefest_project.exceptions.BusinessRuleException;
+import com.codewithlouis.codefest_project.exceptions.NotFoundException;
+import com.codewithlouis.codefest_project.model.GhanaCardStatus;
 import com.codewithlouis.codefest_project.model.User;
 import com.codewithlouis.codefest_project.repository.UserRepository;
-import com.codewithlouis.codefest_project.dto.VerificationResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
+
+/** No identity provider is connected, so a person reviews every Ghana Card. */
 @Service
 @RequiredArgsConstructor
 public class VerificationService {
@@ -16,45 +23,55 @@ public class VerificationService {
     private final UserRepository userRepository;
 
     public VerificationResponse verifyGhanaCard(String cardNumber, MultipartFile cardImage) {
-
-        // Upload image to Cloudinary regardless of verification result
-        String imageUrl = cloudinaryService.uploadImage(cardImage, "nkoso/ghana-cards");
-
-        // TODO: Replace this block with real Appruve API call in production
-        // For now we mock the verification — always returns verified
-        boolean isVerified = mockVerification(cardNumber);
-
-        if (!isVerified) {
-            return VerificationResponse.builder()
-                    .verified(false)
-                    .cardNumber(cardNumber)
-                    .imageUrl(imageUrl)
-                    .message("Ghana Card verification failed")
-                    .build();
+        if (cardNumber == null || !cardNumber.matches("GHA-\\d{9}-\\d")) {
+            return response(false, null, cardNumber, null, "Enter the card number as GHA-XXXXXXXXX-X");
         }
 
-        // Update the user record with Ghana Card details
-        String email = SecurityContextHolder.getContext()
-                .getAuthentication().getName();
-
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
 
+        if (user.isGhanaCardVerified() && cardNumber.equals(user.getGhanaCardNumber())) {
+            return response(true, user.getGhanaCardStatus(), cardNumber, user.getGhanaCardImageUrl(),
+                    "Ghana Card already verified");
+        }
+
+        String imageUrl = cloudinaryService.uploadImage(cardImage, "nkoso/ghana-cards");
         user.setGhanaCardNumber(cardNumber);
         user.setGhanaCardImageUrl(imageUrl);
-        user.setGhanaCardVerified(true);
+        user.setGhanaCardVerified(false);
+        user.setGhanaCardStatus(GhanaCardStatus.PENDING);
         userRepository.save(user);
 
-        return VerificationResponse.builder()
-                .verified(true)
-                .cardNumber(cardNumber)
-                .imageUrl(imageUrl)
-                .message("Ghana Card verified successfully")
-                .build();
+        return response(false, GhanaCardStatus.PENDING, cardNumber, imageUrl,
+                "Ghana Card submitted and pending review");
     }
 
-    private boolean mockVerification(String cardNumber) {
-        // Mock logic — accepts any card number in format GHA-XXXXXXXXX-X
-        return cardNumber != null && cardNumber.matches("GHA-\\d{9}-\\d");
+    public List<PendingVerification> pendingGhanaCards() {
+        return userRepository.findByGhanaCardStatus(GhanaCardStatus.PENDING).stream()
+                .map(PendingVerification::of)
+                .toList();
+    }
+
+    public void reviewGhanaCard(Integer userId, boolean approve) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException("User not found"));
+        if (user.getGhanaCardStatus() != GhanaCardStatus.PENDING) {
+            throw new BusinessRuleException("This user has no Ghana Card awaiting review");
+        }
+        user.setGhanaCardStatus(approve ? GhanaCardStatus.APPROVED : GhanaCardStatus.REJECTED);
+        user.setGhanaCardVerified(approve);
+        userRepository.save(user);
+    }
+
+    private static VerificationResponse response(boolean verified, GhanaCardStatus status, String cardNumber,
+                                                 String imageUrl, String message) {
+        return VerificationResponse.builder()
+                .verified(verified)
+                .status(status)
+                .cardNumber(cardNumber)
+                .imageUrl(imageUrl)
+                .message(message)
+                .build();
     }
 }

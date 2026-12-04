@@ -1,6 +1,8 @@
 package com.codewithlouis.codefest_project.services;
 
 
+import com.codewithlouis.codefest_project.exceptions.NotFoundException;
+import com.codewithlouis.codefest_project.exceptions.BusinessRuleException;
 import com.codewithlouis.codefest_project.model.*;
 import com.codewithlouis.codefest_project.repository.NotificationRepository;
 import com.codewithlouis.codefest_project.repository.UserRepository;
@@ -68,7 +70,7 @@ public class NotificationService {
         }
 
         User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("User with email " + request.getEmail() + " not found"));
+                .orElseThrow(() -> new BusinessRuleException("User with email " + request.getEmail() + " not found"));
 
         return createNotification(
                 user,
@@ -91,7 +93,7 @@ public class NotificationService {
 
     public Notification markAsRead(Integer notificationId) {
         Notification notification = notificationRepository.findById(notificationId)
-                .orElseThrow(() -> new RuntimeException("Notification not found"));
+                .orElseThrow(() -> new NotFoundException("Notification not found"));
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         if (!notification.getUser().getEmail().equals(email)) {
             throw new AccessDeniedException("This notification is not yours");

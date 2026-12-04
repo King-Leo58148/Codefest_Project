@@ -1,5 +1,7 @@
 package com.codewithlouis.codefest_project.services;
 
+import com.codewithlouis.codefest_project.exceptions.NotFoundException;
+import com.codewithlouis.codefest_project.exceptions.BusinessRuleException;
 import com.codewithlouis.codefest_project.model.*;
 import com.codewithlouis.codefest_project.repository.DealRepository;
 import com.codewithlouis.codefest_project.repository.RepaymentRepository;
@@ -117,7 +119,7 @@ public class TransferService {
 
     private static <T> T refuse(boolean retry) {
         if (retry) {
-            throw new RuntimeException("This transfer cannot be sent: nothing is owed, it has arrived, or it is in progress");
+            throw new BusinessRuleException("This transfer cannot be sent: nothing is owed, it has arrived, or it is in progress");
         }
         return null;
     }
@@ -223,10 +225,10 @@ public class TransferService {
     }
 
     private Deal lockDeal(Integer id) {
-        return deals.findByIdForUpdate(id).orElseThrow(() -> new RuntimeException("Deal not found"));
+        return deals.findByIdForUpdate(id).orElseThrow(() -> new NotFoundException("Deal not found"));
     }
 
     private Repayment lockRepayment(Integer id) {
-        return repayments.findByIdForUpdate(id).orElseThrow(() -> new RuntimeException("Repayment not found"));
+        return repayments.findByIdForUpdate(id).orElseThrow(() -> new NotFoundException("Repayment not found"));
     }
 }

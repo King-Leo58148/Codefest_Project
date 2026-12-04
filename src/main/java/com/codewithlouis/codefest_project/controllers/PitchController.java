@@ -1,5 +1,6 @@
 package com.codewithlouis.codefest_project.controllers;
 
+import com.codewithlouis.codefest_project.exceptions.BusinessRuleException;
 import com.codewithlouis.codefest_project.request.PitchRequest;
 import com.codewithlouis.codefest_project.model.Industry;
 import com.codewithlouis.codefest_project.model.OfferType;
@@ -38,7 +39,7 @@ public class PitchController {
         Set<ConstraintViolation<PitchRequest>> violations = validator.validate(request);
         if (!violations.isEmpty()) {
             String message = violations.iterator().next().getMessage();
-            throw new RuntimeException(message);
+            throw new BusinessRuleException(message);
         }
 
         return ResponseEntity.ok(pitchService.createPitch(request, video, image));

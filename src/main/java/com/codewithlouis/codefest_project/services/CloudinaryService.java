@@ -48,7 +48,7 @@ public class CloudinaryService {
                 String publicId = (String) uploadResult.get("public_id");
                 cloudinary.uploader().destroy(publicId,
                         ObjectUtils.asMap("resource_type", "video"));
-                throw new RuntimeException("Video must be 60 seconds or less");
+                throw new com.codewithlouis.codefest_project.exceptions.BusinessRuleException("Video must be 60 seconds or less");
             }
 
             return (String) uploadResult.get("secure_url");

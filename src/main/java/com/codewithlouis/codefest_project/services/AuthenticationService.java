@@ -1,5 +1,7 @@
 package com.codewithlouis.codefest_project.services;
 
+import com.codewithlouis.codefest_project.exceptions.NotFoundException;
+import com.codewithlouis.codefest_project.exceptions.BusinessRuleException;
 import com.codewithlouis.codefest_project.dto.LoginResponseDto;
 import com.codewithlouis.codefest_project.dto.LoginUserDto;
 import com.codewithlouis.codefest_project.dto.RegisterUserDto;
@@ -28,13 +30,13 @@ public class AuthenticationService {
     public User signup(RegisterUserDto input) {
         validate(input);
         if (!input.getPassword().equals(input.getConfirmPassword())) {
-            throw new RuntimeException("Passwords do not match");
+            throw new BusinessRuleException("Passwords do not match");
         }
 
         String normalizedEmail = normalizeEmail(input.getEmail());
         User existingUser = userRepository.findByEmailIgnoreCase(normalizedEmail).orElse(null);
         if (existingUser != null) {
-            throw new RuntimeException("Email already in use");
+            throw new BusinessRuleException("Email already in use");
         }
 
         User user = new User();
@@ -57,7 +59,7 @@ public class AuthenticationService {
         );
 
         User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
 
         RefreshToken refreshToken = refreshTokenService.createRefreshToken(user.getEmail());
 
@@ -70,7 +72,7 @@ public class AuthenticationService {
 
     public void logout(String email) {
         User user = userRepository.findByEmailIgnoreCase(normalizeEmail(email))
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
         refreshTokenService.deleteByUser(user);
     }
 
