@@ -50,6 +50,23 @@ class MigrationTest {
     }
 
     @Test
+    void notificationsAcceptTheNewTypes() {
+        // V1's old type check must be gone on every database, not only where the engine
+        // happens to name it notifications_type_check.
+        jdbc.update("insert into users (id, ghana_card_verified, momo_verified, suspended, email, name, password, role) "
+                + "values (990001, false, false, false, 'migration@example.test', 'M', 'x', 'OWNER')");
+        try {
+            for (String type : new String[]{"DISBURSEMENT_FAILED", "PITCH_REJECTED", "ACCOUNT_SUSPENDED"}) {
+                assertDoesNotThrow(() -> jdbc.update("insert into notifications (id, read, user_id, message, title, type) "
+                        + "values (?, false, 990001, 'm', 't', ?)", 990000 + type.length(), type), type);
+            }
+        } finally {
+            jdbc.update("delete from notifications where user_id = 990001");
+            jdbc.update("delete from users where id = 990001");
+        }
+    }
+
+    @Test
     void theUpgradeMigrationIsSafeToRunOnAnAlreadyUpgradedDatabase() throws Exception {
         // Production may already have these columns from Hibernate `update`, so V2 must not fail
         // when they exist. Running it a second time here proves that.
