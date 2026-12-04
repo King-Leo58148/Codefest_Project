@@ -71,7 +71,10 @@ jobs:
           curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar xz gitleaks
           if [ "$EVENT" = "pull_request" ]; then
             RANGE="$PR_BASE..$HEAD_SHA"
-          elif [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+          # After a force push the previous tip is gone or no longer part of the branch,
+          # so only use it when it is an ancestor of the new tip; otherwise fall back to main.
+          elif [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] \
+               && git merge-base --is-ancestor "$BEFORE" "$HEAD_SHA" 2>/dev/null; then
             RANGE="$BEFORE..$HEAD_SHA"
           else
             RANGE="$(git merge-base origin/main "$HEAD_SHA")..$HEAD_SHA"
