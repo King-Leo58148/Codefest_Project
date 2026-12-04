@@ -139,7 +139,7 @@ function ExplorePitches() {
                       </span>
                     )}
                   </div>
-                  <span className="badge badge-blue text-[10px] flex-shrink-0">{pitch.status || 'APPROVED'}</span>
+                  <span className="badge badge-blue text-[10px] flex-shrink-0">{pitch.status || 'LIVE'}</span>
                 </div>
                 <h3 className="text-base font-bold text-slate-900 mb-2 line-clamp-1 group-hover:text-emerald-600 transition-colors">
                   {pitch.businessName}

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Outlet, NavLink, useNavigate } from 'react-router-dom'
+import api from '../api'
 import { motion, AnimatePresence } from 'motion/react'
 import {
   LayoutDashboard, FileText, Users, Briefcase,
@@ -7,6 +8,7 @@ import {
   PlusCircle, TrendingUp, Activity, User, Menu, X, ChevronRight, Globe
 } from 'lucide-react'
 import BorderBeam from './magic/BorderBeam'
+import { currentUser, endSession, isOwner, isInvestor } from '../lib/session'
 
 function Layout() {
   const navigate = useNavigate()
@@ -17,19 +19,16 @@ function Layout() {
   const [userName, setUserName] = useState('')
 
   useEffect(() => {
-    const currentRole = localStorage.getItem('userRole') || 'ADMIN'
-    const name = localStorage.getItem('userName') || ''
+    const user = currentUser()
+    const currentRole = user?.role || ''
+    const name = user?.name || ''
     setRole(currentRole)
     setUserName(name)
   }, [])
 
   function handleLogout() {
-    localStorage.removeItem('accesstoken')
-    localStorage.removeItem('refreshtoken')
-    localStorage.removeItem('adminToken')
-    localStorage.removeItem('token')
-    localStorage.removeItem('userRole')
-    localStorage.removeItem('userName')
+    api.post('/auth/logout').catch(() => {})
+    endSession()
     navigate('/')
   }
 
@@ -72,25 +71,27 @@ function Layout() {
       { path: '/deals', label: 'Deal Monitoring', icon: Briefcase },
       { path: '/mfi', label: 'MFI Workflow', icon: Building2 },
       { path: '/repayments', label: 'Repayment Tracking', icon: CreditCard },
+      { path: '/verifications', label: 'Ghana Card Review', icon: User },
     ]
-    if (role === 'BUSINESS_OWNER') return [
-      ...shared,
+    const items = [...shared]
+    if (isOwner(role)) items.push(
       { path: '/create-pitch', label: 'Create Pitch', icon: PlusCircle },
       { path: '/my-pitches', label: 'My Pitches', icon: FileText },
-      { path: '/my-deals', label: 'My Deals', icon: Briefcase },
-    ]
-    if (role === 'INVESTOR') return [
-      ...shared,
+    )
+    if (isInvestor(role)) items.push(
       { path: '/explore', label: 'Explore Pitches', icon: TrendingUp },
       { path: '/my-bids', label: 'My Bids', icon: Activity },
+    )
+    if (isOwner(role) || isInvestor(role)) items.push(
       { path: '/my-deals', label: 'My Deals', icon: Briefcase },
-    ]
-    return shared
+      { path: '/profile', label: 'Profile & Verification', icon: User },
+    )
+    return items
   }
 
   const navItems = getNavItems()
-  const portalLabel = role === 'ADMIN' ? 'Admin Portal' : role === 'BUSINESS_OWNER' ? 'Owner Portal' : 'Investor Portal'
-  const roleAccent = role === 'ADMIN' ? '#f59e0b' : role === 'BUSINESS_OWNER' ? '#10b981' : '#3b82f6'
+  const portalLabel = role === 'ADMIN' ? 'Admin Portal' : isOwner(role) ? 'Owner Portal' : 'Investor Portal'
+  const roleAccent = role === 'ADMIN' ? '#f59e0b' : isOwner(role) ? '#10b981' : '#3b82f6'
 
   const SidebarContent = () => (
     <div className="flex h-full flex-col">

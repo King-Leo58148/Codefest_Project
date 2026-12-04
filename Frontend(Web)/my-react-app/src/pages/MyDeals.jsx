@@ -11,7 +11,7 @@ function MyDeals() {
   useEffect(() => {
     async function fetchDeals() {
       try {
-        const response = await api.get('/api/deals/my-deals')
+        const response = await api.get('/api/deals/mine')
         setDeals(response.data)
       } catch (err) {
         setError('Failed to load your deals.')
@@ -71,7 +71,7 @@ function MyDeals() {
               <tbody className="divide-y divide-slate-100">
                 {deals.map((deal) => {
                   const businessName = deal.pitch?.businessName || deal.bid?.pitch?.businessName || 'N/A'
-                  const partnerName = deal.investor?.fullName || deal.owner?.fullName || 'N/A'
+                  const partnerName = deal.investor?.name || deal.owner?.name || 'N/A'
                   const amount = deal.bid?.amount ?? deal.pitch?.amountNeeded ?? 0
                   
                   return (

@@ -1,107 +1,147 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import api from '../api'
 import DealChat from '../components/DealChat'
+import { currentUser, errorMessage } from '../lib/session'
+import { describeTerms } from '../components/bids/terms'
+import { openCheckout, rememberedReference, forgetReference } from '../lib/payments'
+
+const STATUS_TEXT = {
+  PENDING_SIGNATURES: 'Waiting for both parties to sign.',
+  PENDING_MFI: 'Signed. Waiting for the partner MFI to approve.',
+  MFI_APPROVED: 'Approved by the MFI.',
+  PAYMENT_PENDING: 'Approved. Waiting for the investor to pay.',
+  ACTIVE: 'Funded and active.',
+  COMPLETED: 'Completed.',
+  CANCELLED: 'Cancelled.',
+}
+
+function Party({ title, name, signed }) {
+  return (
+    <div className="flex items-center justify-between p-4 rounded-2xl border border-slate-200 bg-slate-50">
+      <div>
+        <p className="font-medium text-slate-900">{title}</p>
+        <p className="text-sm text-slate-500">{name || 'N/A'}</p>
+      </div>
+      {signed
+        ? <span className="text-green-600 bg-green-100 px-2 py-1 rounded text-xs font-bold">SIGNED</span>
+        : <span className="text-slate-500 text-xs font-semibold">PENDING</span>}
+    </div>
+  )
+}
 
 function DealDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const me = currentUser()
   const [deal, setDeal] = useState(null)
+  const [repayments, setRepayments] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [userRole, setUserRole] = useState('')
-  
-  const [signing, setSigning] = useState(false)
-  const [paying, setPaying] = useState(false)
-  const [successMsg, setSuccessMsg] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState('')
+
+  const dealSlot = `deal-${id}`
+  const repaymentSlot = (r) => `repayment-${r.id}`
+
+  const loadRepayments = useCallback(async () => {
+    try {
+      const res = await api.get(`/api/deals/${id}/repayments`)
+      setRepayments(res.data || [])
+    } catch {
+      setRepayments([])
+    }
+  }, [id])
 
   useEffect(() => {
-    const role = localStorage.getItem('userRole')
-    setUserRole(role)
-
+    let cancelled = false
     async function fetchDeal() {
       try {
         const response = await api.get(`/api/deals/${id}`)
+        if (cancelled) return
         setDeal(response.data)
+        if (['ACTIVE', 'COMPLETED'].includes(response.data.status)) loadRepayments()
       } catch (err) {
-        setError('Failed to load deal details.')
+        if (!cancelled) setError(errorMessage(err, 'Failed to load deal details.'))
       } finally {
-        setLoading(false)
+        if (!cancelled) setLoading(false)
       }
     }
     fetchDeal()
-  }, [id])
+    return () => { cancelled = true }
+  }, [id, loadRepayments])
 
-  const handleSign = async () => {
-    setSigning(true)
+  const run = async (label, fn) => {
+    setBusy(label)
     setError('')
-    setSuccessMsg('')
+    setNotice('')
     try {
-      const response = await api.post(`/api/deals/${id}/sign`)
-      setDeal(response.data)
-      setSuccessMsg('You have successfully signed the agreement.')
+      await fn()
     } catch (err) {
-      setError('Failed to sign agreement.')
+      setError(errorMessage(err, 'Something went wrong. Please try again.'))
     } finally {
-      setSigning(false)
+      setBusy('')
     }
   }
 
-  const handlePayment = async () => {
-    setPaying(true)
-    setError('')
-    setSuccessMsg('')
-    try {
-      // 1. Initiate payment
-      const response = await api.post(`/api/deals/${id}/pay`)
-      
-      // 2. Redirect to real Paystack checkout
-      if (response.data && response.data.paystackUrl) {
-        window.location.href = response.data.paystackUrl
-      } else {
-        setSuccessMsg('Payment initiated. Please check your email for the payment link.')
-      }
-    } catch (err) {
-      setError('Failed to process payment. Please try again.')
-    } finally {
-      setPaying(false)
-    }
-  }
+  const sign = () => run('sign', async () => {
+    const res = await api.post(`/api/deals/${id}/sign`)
+    setDeal(res.data)
+    setNotice('You have signed the agreement.')
+  })
+
+  const pay = () => run('pay', async () => {
+    await openCheckout(`/api/deals/${id}/pay`, dealSlot)
+    setNotice('Paystack checkout opened in a new tab. When you have paid, come back and press "I have paid".')
+  })
+
+  const verifyPay = () => run('verify', async () => {
+    const reference = rememberedReference(dealSlot)
+    const res = await api.post(`/api/deals/${id}/verify-payment`, reference ? { reference } : {})
+    forgetReference(dealSlot)
+    setDeal(res.data)
+    setNotice('Payment confirmed. The deal is now active.')
+    loadRepayments()
+  })
+
+  const payInstalment = (r) => run(`pay-${r.id}`, async () => {
+    await openCheckout(`/api/deals/${id}/repayments/${r.id}/pay`, repaymentSlot(r))
+    setNotice('Paystack checkout opened in a new tab. When you have paid, press "I have paid" on that instalment.')
+  })
+
+  const verifyInstalment = (r) => run(`verify-${r.id}`, async () => {
+    const reference = rememberedReference(repaymentSlot(r))
+    await api.post(`/api/deals/${id}/repayments/${r.id}/verify-payment`, reference ? { reference } : {})
+    forgetReference(repaymentSlot(r))
+    setNotice(`Instalment ${r.installmentNumber ?? ''} confirmed.`)
+    loadRepayments()
+  })
 
   if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <p className="text-slate-500">Loading deal room...</p>
-      </div>
-    )
+    return <div className="flex h-64 items-center justify-center"><p className="text-slate-500">Loading deal room...</p></div>
   }
 
-  if (error && !deal) {
+  if (!deal) {
     return (
       <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center max-w-lg mx-auto mt-10 shadow-sm">
         <h3 className="text-lg font-semibold text-slate-900 mb-2">Deal Not Found</h3>
-        <p className="text-slate-500 mb-6">{error}</p>
-        <button onClick={() => navigate(-1)} className="pill-button">
-          Go Back
-        </button>
+        <p className="text-slate-500 mb-6">{error || 'This deal does not exist.'}</p>
+        <button onClick={() => navigate(-1)} className="pill-button">Go Back</button>
       </div>
     )
   }
 
-  const isOwner = userRole === 'BUSINESS_OWNER'
-  const isInvestor = userRole === 'INVESTOR'
-  const canSign = (isOwner && !deal.ownerSigned) || (isInvestor && !deal.investorSigned)
-  const bothSigned = deal.ownerSigned && deal.investorSigned
-  
+  const isOwner = !!me && deal.owner?.email === me.email
+  const isInvestor = !!me && deal.investor?.email === me.email
+  const canSign = deal.status === 'PENDING_SIGNATURES' && ((isOwner && !deal.ownerSigned) || (isInvestor && !deal.investorSigned))
+  const awaitingPayment = deal.status === 'PAYMENT_PENDING'
   const businessName = deal.pitch?.businessName || deal.bid?.pitch?.businessName || 'Business'
-  const amount = deal.bid?.amount ?? deal.pitch?.amountNeeded ?? 0
+  const amount = deal.bid?.amount ?? 0
+  const hasCheckout = !!rememberedReference(dealSlot)
 
   return (
     <div className="max-w-4xl mx-auto pb-12">
-      <button 
-        onClick={() => navigate(-1)}
-        className="mb-6 text-sm font-medium text-slate-500 hover:text-slate-900"
-      >
+      <button onClick={() => navigate(-1)} className="mb-6 text-sm font-medium text-slate-500 hover:text-slate-900">
         &larr; Back to Deals
       </button>
 
@@ -110,23 +150,15 @@ function DealDetail() {
           <div className="flex justify-between items-start mb-2">
             <h1 className="text-3xl font-semibold text-slate-900">Deal Room</h1>
             <span className="bg-slate-200 text-slate-800 border border-slate-300 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider">
-              {deal.status?.replace('_', ' ')}
+              {deal.status?.replaceAll('_', ' ')}
             </span>
           </div>
-          <p className="text-slate-500">Investment agreement for {businessName}</p>
+          <p className="text-slate-500">Investment agreement for {businessName}. {STATUS_TEXT[deal.status]}</p>
         </div>
 
         <div className="p-8">
-          {successMsg && (
-            <div className="mb-6 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800 font-medium">
-              ✓ {successMsg}
-            </div>
-          )}
-          {error && deal && (
-            <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-              {error}
-            </div>
-          )}
+          {notice && <div className="mb-6 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800 font-medium">{notice}</div>}
+          {error && <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
 
           <div className="grid md:grid-cols-2 gap-12 mb-10">
             <div>
@@ -134,106 +166,110 @@ function DealDetail() {
               <div className="space-y-4">
                 <div>
                   <p className="text-sm text-slate-500">Investment Amount</p>
-                  <p className="text-xl font-semibold text-slate-900">GH₵ {amount.toLocaleString()}</p>
+                  <p className="text-xl font-semibold text-slate-900">GH₵ {Number(amount).toLocaleString()}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-slate-500">Return Details</p>
-                  <p className="text-base font-medium text-slate-900">
-                    {deal.returnValue}% via {deal.returnType?.replace('_', ' ')}
-                  </p>
+                  <p className="text-sm text-slate-500">Return</p>
+                  <p className="text-base font-medium text-slate-900">{describeTerms(deal.bid) || 'N/A'}</p>
                 </div>
-                <div>
-                  <p className="text-sm text-slate-500">Timeline</p>
-                  <p className="text-base font-medium text-slate-900">{deal.timelineMonths} Months</p>
-                </div>
+                {deal.platformFee != null && (
+                  <div>
+                    <p className="text-sm text-slate-500">Platform fee / paid out to the business</p>
+                    <p className="text-base font-medium text-slate-900">
+                      GH₵ {Number(deal.platformFee).toLocaleString()} / GH₵ {Number(deal.netDisbursementAmount ?? 0).toLocaleString()}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
 
             <div>
               <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-4">Signatures</h3>
               <div className="space-y-4">
-                <div className="flex items-center justify-between p-4 rounded-2xl border border-slate-200 bg-slate-50">
-                  <div>
-                    <p className="font-medium text-slate-900">Business Owner</p>
-                    <p className="text-sm text-slate-500">{deal.owner?.fullName || 'N/A'}</p>
-                  </div>
-                  {deal.ownerSigned ? (
-                    <span className="text-green-600 bg-green-100 px-2 py-1 rounded text-xs font-bold">SIGNED</span>
-                  ) : (
-                    <span className="text-slate-500 text-xs font-semibold">PENDING</span>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-between p-4 rounded-2xl border border-slate-200 bg-slate-50">
-                  <div>
-                    <p className="font-medium text-slate-900">Investor</p>
-                    <p className="text-sm text-slate-500">{deal.investor?.fullName || 'N/A'}</p>
-                  </div>
-                  {deal.investorSigned ? (
-                    <span className="text-green-600 bg-green-100 px-2 py-1 rounded text-xs font-bold">SIGNED</span>
-                  ) : (
-                    <span className="text-slate-500 text-xs font-semibold">PENDING</span>
-                  )}
-                </div>
+                <Party title="Business Owner" name={deal.owner?.name} signed={deal.ownerSigned} />
+                <Party title="Investor" name={deal.investor?.name} signed={deal.investorSigned} />
               </div>
             </div>
           </div>
 
-          {/* Workflow Actions */}
           <div className="border-t border-slate-100 pt-8">
-            <h3 className="text-lg font-semibold text-slate-900 mb-6">Required Actions</h3>
-            
+            <h3 className="text-lg font-semibold text-slate-900 mb-6">Next steps</h3>
             <div className="flex flex-col gap-4 max-w-sm">
               {canSign && (
-                <button 
-                  onClick={handleSign} 
-                  disabled={signing}
-                  className="cta-button"
-                >
-                  {signing ? 'Signing...' : `Sign Agreement as ${isOwner ? 'Owner' : 'Investor'}`}
+                <button onClick={sign} disabled={!!busy} className="cta-button">
+                  {busy === 'sign' ? 'Signing...' : `Sign agreement as ${isOwner ? 'owner' : 'investor'}`}
                 </button>
               )}
-              
-              {!canSign && !bothSigned && (
-                <div className="p-4 rounded-2xl bg-slate-50 text-slate-600 text-sm border border-slate-200">
-                  Waiting for the other party to sign the agreement.
-                </div>
-              )}
 
-              {bothSigned && !deal.paystackRef && isInvestor && (
-                <div className="space-y-4">
-                  <div className="p-4 rounded-2xl bg-blue-50 text-blue-800 text-sm border border-blue-200">
-                    Agreement fully signed. Please proceed to fund the investment.
-                  </div>
-                  <button 
-                    onClick={handlePayment} 
-                    disabled={paying}
-                    className="cta-button w-full"
-                  >
-                    {paying ? 'Processing...' : `Pay GH₵ ${amount.toLocaleString()} Now`}
+              {awaitingPayment && isInvestor && (
+                <div className="space-y-3">
+                  <button onClick={pay} disabled={!!busy} className="cta-button w-full">
+                    {busy === 'pay' ? 'Opening Paystack...' : `Pay GH₵ ${Number(amount).toLocaleString()}`}
                   </button>
+                  <button onClick={verifyPay} disabled={!!busy} className="pill-button w-full">
+                    {busy === 'verify' ? 'Checking payment...' : 'I have paid'}
+                  </button>
+                  {!hasCheckout && <p className="text-xs text-slate-500">Press Pay first, then come back here once Paystack confirms.</p>}
                 </div>
               )}
 
-              {bothSigned && !deal.paystackRef && isOwner && (
+              {awaitingPayment && isOwner && (
                 <div className="p-4 rounded-2xl bg-slate-50 text-slate-600 text-sm border border-slate-200">
-                  Agreement signed. Waiting for the investor to complete payment.
+                  Waiting for the investor to pay.
                 </div>
               )}
 
-              {deal.paystackRef && (
+              {['ACTIVE', 'COMPLETED'].includes(deal.status) && (
                 <div className="p-4 rounded-2xl bg-green-50 text-green-800 text-sm border border-green-200">
-                  <p className="font-semibold mb-1">Payment Completed</p>
-                  <p>Transaction Ref: {deal.paystackRef}</p>
-                  {deal.disbursedAt && <p className="mt-1">Funds disbursed successfully.</p>}
+                  <p className="font-semibold mb-1">Payment received</p>
+                  {deal.paystackRef && <p>Reference: {deal.paystackRef}</p>}
+                  <p className="mt-1">
+                    {deal.disbursed ? 'Funds paid out to the business.'
+                      : deal.transferStatus === 'FAILED' ? 'Payout to the business failed. An admin will retry it.'
+                      : 'Payout to the business is in progress.'}
+                  </p>
                 </div>
               )}
             </div>
           </div>
+
+          {repayments.length > 0 && (
+            <div className="border-t border-slate-100 pt-8 mt-8">
+              <h3 className="text-lg font-semibold text-slate-900 mb-4">Repayment schedule</h3>
+              <table className="w-full text-sm text-left">
+                <thead className="text-slate-500">
+                  <tr><th className="py-2">#</th><th>Due</th><th>Amount</th><th>Status</th><th /></tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {repayments.map((r) => (
+                    <tr key={r.id}>
+                      <td className="py-2">{r.installmentNumber}</td>
+                      <td>{r.dueDate}</td>
+                      <td>GH₵ {Number(r.amount).toLocaleString()}</td>
+                      <td>{r.status}</td>
+                      <td className="text-right">
+                        {isOwner && r.status !== 'COLLECTED' && (
+                          <span className="inline-flex gap-2">
+                            <button onClick={() => payInstalment(r)} disabled={!!busy}
+                              className="rounded-lg bg-slate-900 px-3 py-1 text-xs font-semibold text-white disabled:opacity-50">
+                              {busy === `pay-${r.id}` ? 'Opening...' : 'Pay'}
+                            </button>
+                            <button onClick={() => verifyInstalment(r)} disabled={!!busy}
+                              className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700 disabled:opacity-50">
+                              {busy === `verify-${r.id}` ? 'Checking...' : 'I have paid'}
+                            </button>
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
-      
-      {/* Web Socket Deal Chat */}
+
       <DealChat dealId={id} />
     </div>
   )
