@@ -135,6 +135,33 @@ class PaymentVerificationTest extends PaystackTestSupport {
         assertEquals(1, transfers.size());
     }
 
+    private void terms(ReturnType type, Double value, Integer months) {
+        Bid bid = deal.getBid();
+        bid.setReturnType(type);
+        bid.setReturnValue(value);
+        bid.setTimelineMonths(months);
+        bids.save(bid);
+    }
+
+    @Test
+    void anEquityDealWithoutATimelineActivates() throws Exception {
+        terms(ReturnType.EQUITY, 10.0, null);
+        String ref = startPayment(deal);
+        charged(ref, 50500, "GHS");
+        assertEquals(200, verify(investor, deal, ref));
+        assertEquals(DealStatus.ACTIVE, reload(deal).getStatus());
+        assertEquals(0, repayments.count());
+    }
+
+    @Test
+    void aRevenueShareThatWouldRepayNothingCannotBePaid() throws Exception {
+        Pitch pitch = pitches.findById(deal.getPitch().getId()).orElseThrow();
+        pitch.setMonthlyIncome(0.0);
+        pitches.save(pitch);
+        terms(ReturnType.REVENUE_SHARE, 10.0, 5);
+        postAs(investor, "/api/deals/{id}/pay", null, deal.getId()).andExpect(status().isBadRequest());
+    }
+
     private Repayment instalment() {
         deal.setStatus(DealStatus.ACTIVE);
         deals.save(deal);
