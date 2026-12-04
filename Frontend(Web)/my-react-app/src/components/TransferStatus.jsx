@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import api from '../api'
 import { errorMessage } from '../lib/session'
-import { canRetryTransfer } from '../lib/transfers'
+import { canRetryTransfer, payoutStatus } from '../lib/transfers'
 
 const STYLE = {
   SUCCESS: 'bg-emerald-50 text-emerald-800 border-emerald-200',
@@ -17,7 +17,7 @@ const STYLE = {
 function TransferStatus({ kind, item, onRetried }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const status = item.transferStatus || 'NOT_STARTED'
+  const status = payoutStatus(item)
 
   const retry = async () => {
     setBusy(true)

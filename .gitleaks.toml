@@ -1,0 +1,9 @@
+# gitleaks settings for the CI secrets job.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Test-only settings: every value in this file is a dummy used by the H2 test profile"
+paths = [
+  '''src/test/resources/application-test\.properties''',
+]

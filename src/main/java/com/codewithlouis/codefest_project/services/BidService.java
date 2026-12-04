@@ -57,6 +57,7 @@ public class BidService {
         }
 
         requireNoOpenDeal(pitch.getId());
+        RevenueShare.requireRepaysSomething(request.getReturnType(), request.getReturnValue(), pitch.getMonthlyIncome());
 
         Bid bid = new Bid();
         bid.setPitch(pitch);
@@ -112,6 +113,7 @@ public class BidService {
         Bid bid = requireBid(bidId);
         requireParty(bid, currentUser);
         requireOpenForNegotiation(bid, pitch);
+        RevenueShare.requireRepaysSomething(request.getReturnType(), request.getReturnValue(), pitch.getMonthlyIncome());
 
         bid.setAmount(request.getAmount());
         bid.setReturnType(request.getReturnType());
@@ -145,6 +147,7 @@ public class BidService {
             throw new AccessDeniedException("The other side has to accept your offer");
         }
         requireOpenForNegotiation(bid, pitch);
+        RevenueShare.requireRepaysSomething(bid.getReturnType(), bid.getReturnValue(), pitch.getMonthlyIncome());
 
         bid.setStatus(BidStatus.ACCEPTED);
         bidRepository.save(bid);

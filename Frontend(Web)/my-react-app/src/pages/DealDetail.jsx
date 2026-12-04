@@ -3,8 +3,13 @@ import { useParams, useNavigate } from 'react-router-dom'
 import api from '../api'
 import DealChat from '../components/DealChat'
 import { currentUser, errorMessage } from '../lib/session'
+import { isSameUser } from '../lib/identity'
 import { describeTerms } from '../components/bids/terms'
-import { openCheckout, rememberedReference, forgetReference } from '../lib/payments'
+import { openCheckout } from '../lib/payments'
+import { verifyPaymentRequest } from '../lib/paymentRequests'
+import { checkoutCharge } from '../lib/fees'
+
+const cedis = (n) => Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 })
 
 const STATUS_TEXT = {
   PENDING_SIGNATURES: 'Waiting for both parties to sign.',
@@ -40,9 +45,6 @@ function DealDetail() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState('')
-
-  const dealSlot = `deal-${id}`
-  const repaymentSlot = (r) => `repayment-${r.id}`
 
   const loadRepayments = useCallback(async () => {
     try {
@@ -91,28 +93,27 @@ function DealDetail() {
   })
 
   const pay = () => run('pay', async () => {
-    await openCheckout(`/api/deals/${id}/pay`, dealSlot)
+    const reference = await openCheckout(`/api/deals/${id}/pay`)
+    setDeal((prev) => (prev ? { ...prev, paystackRef: reference } : prev))
     setNotice('Paystack checkout opened in a new tab. When you have paid, come back and press "I have paid".')
   })
 
   const verifyPay = () => run('verify', async () => {
-    const reference = rememberedReference(dealSlot)
-    const res = await api.post(`/api/deals/${id}/verify-payment`, reference ? { reference } : {})
-    forgetReference(dealSlot)
+    const { path, body } = verifyPaymentRequest(id)
+    const res = await api.post(path, body)
     setDeal(res.data)
     setNotice('Payment confirmed. The deal is now active.')
     loadRepayments()
   })
 
   const payInstalment = (r) => run(`pay-${r.id}`, async () => {
-    await openCheckout(`/api/deals/${id}/repayments/${r.id}/pay`, repaymentSlot(r))
+    await openCheckout(`/api/deals/${id}/repayments/${r.id}/pay`)
     setNotice('Paystack checkout opened in a new tab. When you have paid, press "I have paid" on that instalment.')
   })
 
   const verifyInstalment = (r) => run(`verify-${r.id}`, async () => {
-    const reference = rememberedReference(repaymentSlot(r))
-    await api.post(`/api/deals/${id}/repayments/${r.id}/verify-payment`, reference ? { reference } : {})
-    forgetReference(repaymentSlot(r))
+    const { path, body } = verifyPaymentRequest(id, r.id)
+    await api.post(path, body)
     setNotice(`Instalment ${r.installmentNumber ?? ''} confirmed.`)
     loadRepayments()
   })
@@ -131,13 +132,14 @@ function DealDetail() {
     )
   }
 
-  const isOwner = !!me && deal.owner?.email === me.email
-  const isInvestor = !!me && deal.investor?.email === me.email
+  const isOwner = isSameUser(deal.owner, me)
+  const isInvestor = isSameUser(deal.investor, me)
   const canSign = deal.status === 'PENDING_SIGNATURES' && ((isOwner && !deal.ownerSigned) || (isInvestor && !deal.investorSigned))
   const awaitingPayment = deal.status === 'PAYMENT_PENDING'
   const businessName = deal.pitch?.businessName || deal.bid?.pitch?.businessName || 'Business'
   const amount = deal.bid?.amount ?? 0
-  const hasCheckout = !!rememberedReference(dealSlot)
+  const hasCheckout = !!deal.paystackRef
+  const charge = checkoutCharge(amount)
 
   return (
     <div className="max-w-4xl mx-auto pb-12">
@@ -204,8 +206,13 @@ function DealDetail() {
               {awaitingPayment && isInvestor && (
                 <div className="space-y-3">
                   <button onClick={pay} disabled={!!busy} className="cta-button w-full">
-                    {busy === 'pay' ? 'Opening Paystack...' : `Pay GH₵ ${Number(amount).toLocaleString()}`}
+                    {busy === 'pay' ? 'Opening Paystack...' : `Pay GH₵ ${cedis(charge.total)}`}
                   </button>
+                  {charge.fee > 0 && (
+                    <p className="text-xs text-slate-500">
+                      GH₵ {cedis(charge.amount)} investment + GH₵ {cedis(charge.fee)} platform fee (1%, at most GH₵ 100).
+                    </p>
+                  )}
                   <button onClick={verifyPay} disabled={!!busy} className="pill-button w-full">
                     {busy === 'verify' ? 'Checking payment...' : 'I have paid'}
                   </button>

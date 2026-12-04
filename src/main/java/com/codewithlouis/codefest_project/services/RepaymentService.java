@@ -58,7 +58,7 @@ public class RepaymentService {
         // Work in pesewas so the instalments add up exactly.
         long total = returnType == ReturnType.FIXED
                 ? Math.round((amount + returnValue) * 100)
-                : Math.round(monthlyIncome * returnValue) * months;
+                : RevenueShare.monthlyPesewas(monthlyIncome, returnValue) * months;
         long instalment = total / months;
 
         for (int i = 1; i <= months; i++) {
@@ -103,8 +103,12 @@ public class RepaymentService {
                         .orElseThrow(() -> new BusinessRuleException("Nothing is due on this deal"));
 
         Map<String, Object> response = paystackService.initializeRepayment(repayment);
-        repayment.setPaystackRef((String) response.get("reference"));
-        repaymentRepository.save(repayment);
+        // `repayment` was read before the round trip to Paystack and may have been collected
+        // meanwhile, so it is never saved back whole.
+        if (repaymentRepository.recordCheckoutWhileUncollected(
+                repayment.getId(), (String) response.get("reference")) == 0) {
+            throw new BusinessRuleException("This repayment has already been paid");
+        }
 
         return response;
     }

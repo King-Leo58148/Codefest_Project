@@ -4,6 +4,7 @@ import { RefreshCw, Search } from 'lucide-react'
 import api from '../api'
 import { errorMessage } from '../lib/session'
 import TransferStatus from '../components/TransferStatus'
+import { needsPayoutAttention } from '../lib/transfers'
 
 const TABS = [
   ['ALL', 'All'],
@@ -44,7 +45,7 @@ function RepaymentTracking() {
 
   const replace = (updated) => setRepayments((prev) => prev.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)))
 
-  const payoutIssue = (r) => r.status === 'COLLECTED' && r.transferStatus !== 'SUCCESS'
+  const payoutIssue = needsPayoutAttention
   const q = query.trim().toLowerCase()
   const shown = repayments
     .filter((r) => (tab === 'ALL' ? true : tab === 'PAYOUT_ISSUE' ? payoutIssue(r) : r.status === tab))
