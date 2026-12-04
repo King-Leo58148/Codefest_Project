@@ -1,5 +1,8 @@
 package com.codewithlouis.codefest_project.services;
 
+import org.springframework.security.access.AccessDeniedException;
+import com.codewithlouis.codefest_project.exceptions.BusinessRuleException;
+import com.codewithlouis.codefest_project.exceptions.NotFoundException;
 import com.codewithlouis.codefest_project.request.PitchRequest;
 import com.codewithlouis.codefest_project.model.*;
 import com.codewithlouis.codefest_project.repository.PitchRepository;
@@ -26,19 +29,19 @@ public class PitchService {
         // 1. Auth check
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         User owner = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
 
         // 2. Verification checks
         if (!owner.isGhanaCardVerified() || !owner.isMomoVerified()) {
-            throw new RuntimeException("Please complete verification process.");
+            throw new BusinessRuleException("Please complete verification process.");
         }
         if (owner.getRole() != Role.OWNER && owner.getRole() != Role.BOTH) {
-            throw new RuntimeException("Only business owners can post a pitch");
+            throw new BusinessRuleException("Only business owners can post a pitch");
         }
 
         // 3. Video is required — upload to Cloudinary
         if (video == null || video.isEmpty()) {
-            throw new RuntimeException("A 60-second pitch video is required");
+            throw new BusinessRuleException("A 60-second pitch video is required");
         }
         String videoUrl = cloudinaryService.uploadVideo(video, "nkoso/pitch-videos");
 
@@ -80,16 +83,16 @@ public class PitchService {
 
     public Pitch getPitchById(Integer id) {
         return pitchRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Pitch not found"));
+                .orElseThrow(() -> new NotFoundException("Pitch not found"));
     }
 
     public Pitch approvePitch(Integer id) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         User currentUser = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
 
         if (currentUser.getRole() != Role.ADMIN) {
-            throw new RuntimeException("Only admins can approve pitches");
+            throw new AccessDeniedException("Only admins can approve pitches");
         }
 
         Pitch pitch = getPitchById(id);
@@ -119,7 +122,7 @@ public class PitchService {
         Pitch pitch = getPitchById(id);
 
         if (!pitch.getOwner().getEmail().equals(email)) {
-            throw new RuntimeException("You can only delete your own pitches");
+            throw new AccessDeniedException("You can only delete your own pitches");
         }
 
         pitch.setStatus(PitchStatus.DELETED);

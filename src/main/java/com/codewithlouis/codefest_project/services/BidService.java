@@ -1,5 +1,7 @@
 package com.codewithlouis.codefest_project.services;
 
+import com.codewithlouis.codefest_project.exceptions.BusinessRuleException;
+import com.codewithlouis.codefest_project.exceptions.NotFoundException;
 import com.codewithlouis.codefest_project.model.*;
 import com.codewithlouis.codefest_project.repository.BidRepository;
 import com.codewithlouis.codefest_project.repository.PitchRepository;
@@ -29,29 +31,29 @@ public class BidService {
     private User getCurrentUser() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         return userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
     }
 
     public Bid placeBid(Integer pitchId, BidRequest request) {
         User investor = getCurrentUser();
 
         if (!investor.isGhanaCardVerified() || !investor.isMomoVerified()) {
-            throw new RuntimeException("Please complete verification process.");
+            throw new BusinessRuleException("Please complete verification process.");
         }
 
         Pitch pitch = pitchRepository.findById(pitchId)
-                .orElseThrow(() -> new RuntimeException("Pitch not found"));
+                .orElseThrow(() -> new NotFoundException("Pitch not found"));
 
         if (pitch.getOwner().getEmail().equals(investor.getEmail())) {
-            throw new RuntimeException("You cannot bid on your own pitch");
+            throw new BusinessRuleException("You cannot bid on your own pitch");
         }
 
         if (investor.getRole() != Role.INVESTOR && investor.getRole() != Role.BOTH) {
-            throw new RuntimeException("Only investors can place a bid");
+            throw new BusinessRuleException("Only investors can place a bid");
         }
 
         if (pitch.getStatus() != PitchStatus.LIVE) {
-            throw new RuntimeException("This pitch is not accepting bids");
+            throw new BusinessRuleException("This pitch is not accepting bids");
         }
 
         requireNoOpenDeal(pitch.getId());
@@ -85,7 +87,7 @@ public class BidService {
     public List<Bid> getBidsForPitch(Integer pitchId) {
         User user = getCurrentUser();
         Pitch pitch = pitchRepository.findById(pitchId)
-                .orElseThrow(() -> new RuntimeException("Pitch not found"));
+                .orElseThrow(() -> new NotFoundException("Pitch not found"));
         List<Bid> all = bidRepository.findByPitchId(pitchId);
         if (user.getRole() == Role.ADMIN || pitch.getOwner().getEmail().equals(user.getEmail())) {
             return all;
@@ -185,14 +187,14 @@ public class BidService {
     /** Serialises every decision about one pitch. Must run before the bid is first read. */
     private Pitch lockPitchOf(Integer bidId) {
         Integer pitchId = bidRepository.findPitchIdByBidId(bidId)
-                .orElseThrow(() -> new RuntimeException("Bid not found"));
+                .orElseThrow(() -> new NotFoundException("Bid not found"));
         return pitchRepository.findByIdForUpdate(pitchId)
-                .orElseThrow(() -> new RuntimeException("Pitch not found"));
+                .orElseThrow(() -> new NotFoundException("Pitch not found"));
     }
 
     private Bid requireBid(Integer bidId) {
         return bidRepository.findById(bidId)
-                .orElseThrow(() -> new RuntimeException("Bid not found"));
+                .orElseThrow(() -> new NotFoundException("Bid not found"));
     }
 
     private void requireParty(Bid bid, User user) {
@@ -210,21 +212,21 @@ public class BidService {
 
     private void requireUndecided(Bid bid) {
         if (bid.getStatus() != BidStatus.PENDING && bid.getStatus() != BidStatus.COUNTERED) {
-            throw new RuntimeException("This bid has already been decided");
+            throw new BusinessRuleException("This bid has already been decided");
         }
     }
 
     private void requireOpenForNegotiation(Bid bid, Pitch pitch) {
         requireUndecided(bid);
         if (pitch.getStatus() != PitchStatus.LIVE) {
-            throw new RuntimeException("This pitch is not accepting bids");
+            throw new BusinessRuleException("This pitch is not accepting bids");
         }
         requireNoOpenDeal(pitch.getId());
     }
 
     private void requireNoOpenDeal(Integer pitchId) {
         if (dealRepository.existsByPitchIdAndStatusNot(pitchId, DealStatus.CANCELLED)) {
-            throw new RuntimeException("This pitch already has a deal in progress");
+            throw new BusinessRuleException("This pitch already has a deal in progress");
         }
     }
 

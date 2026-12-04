@@ -1,5 +1,6 @@
 package com.codewithlouis.codefest_project.services;
 
+import com.codewithlouis.codefest_project.exceptions.BusinessRuleException;
 import com.codewithlouis.codefest_project.model.Deal;
 import com.codewithlouis.codefest_project.model.DealStatus;
 import com.codewithlouis.codefest_project.model.Repayment;
@@ -45,14 +46,14 @@ public class PaystackService {
     // Step 1 - initialize payment, returns authorization URL.
     public Map<String, Object> initializePayment(Deal deal) {
         if (deal.getStatus() != DealStatus.PAYMENT_PENDING) {
-            throw new RuntimeException("Deal is not ready for payment");
+            throw new BusinessRuleException("Deal is not ready for payment");
         }
 
         // refuse unusable terms before any money moves
         Bid bid = deal.getBid();
         if (bid.getReturnType() != ReturnType.EQUITY && (bid.getReturnValue() == null
                 || bid.getTimelineMonths() == null || bid.getTimelineMonths() < 1)) {
-            throw new RuntimeException("This deal has no repayment terms. Please negotiate a new bid.");
+            throw new BusinessRuleException("This deal has no repayment terms. Please negotiate a new bid.");
         }
 
         double dealAmount = deal.getBid().getAmount();
@@ -100,7 +101,7 @@ public class PaystackService {
 
     public Map<String, Object> initializeRepayment(Repayment repayment) {
         if (repayment.getStatus() == RepaymentStatus.COLLECTED) {
-            throw new RuntimeException("This repayment has already been paid");
+            throw new BusinessRuleException("This repayment has already been paid");
         }
 
         HttpHeaders headers = new HttpHeaders();
@@ -211,14 +212,13 @@ public class PaystackService {
         if (suppliedByClient != null && !suppliedByClient.isBlank()) {
             candidates = issued.stream().filter(r -> r.getReference().equals(suppliedByClient)).toList();
             if (candidates.isEmpty()) {
-                throw new RuntimeException("This payment reference was not issued for this payment");
+                throw new BusinessRuleException("This payment reference was not issued for this payment");
             }
         }
         if (candidates.isEmpty()) {
-            throw new RuntimeException("No payment reference found. Please initiate payment first.");
+            throw new BusinessRuleException("No payment reference found. Please initiate payment first.");
         }
-        return candidates.stream().filter(this::isPaid).findFirst().orElseThrow(() -> new RuntimeException(
-                "Payment not confirmed by Paystack yet. If you completed checkout, please try again in a moment."));
+        return candidates.stream().filter(this::isPaid).findFirst().orElseThrow(() -> new BusinessRuleException("Payment not confirmed by Paystack yet. If you completed checkout, please try again in a moment."));
     }
 
     /** Paystack signs the raw webhook body with HMAC-SHA512 of the secret key. */

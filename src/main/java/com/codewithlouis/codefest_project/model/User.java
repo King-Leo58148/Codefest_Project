@@ -35,6 +35,9 @@ public class User implements UserDetails {
 
     private String ghanaCardNumber;
 
+    @Enumerated(EnumType.STRING)
+    private GhanaCardStatus ghanaCardStatus;
+
 
     @JsonIgnore
     private String ghanaCardImageUrl;

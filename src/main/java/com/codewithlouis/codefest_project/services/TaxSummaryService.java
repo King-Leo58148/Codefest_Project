@@ -1,5 +1,6 @@
 package com.codewithlouis.codefest_project.services;
 
+import com.codewithlouis.codefest_project.exceptions.NotFoundException;
 import com.codewithlouis.codefest_project.dto.TaxSummaryDto;
 import com.codewithlouis.codefest_project.model.Deal;
 import com.codewithlouis.codefest_project.model.User;
@@ -23,7 +24,7 @@ public class TaxSummaryService {
     public List<TaxSummaryDto> getTaxSummaries() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         User currentUser = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
 
         List<Deal> userDeals;
         if (currentUser.getRole().name().equals("OWNER")) {

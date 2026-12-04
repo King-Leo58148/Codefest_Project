@@ -1,5 +1,7 @@
 package com.codewithlouis.codefest_project.services;
 
+import com.codewithlouis.codefest_project.exceptions.BusinessRuleException;
+import com.codewithlouis.codefest_project.exceptions.NotFoundException;
 import com.codewithlouis.codefest_project.model.Deal;
 import com.codewithlouis.codefest_project.model.NotificationType;
 import com.codewithlouis.codefest_project.model.Repayment;
@@ -84,13 +86,13 @@ public class RepaymentService {
     public Map<String, Object> initiateRepayment(Integer dealId, Integer repaymentId) {
         User currentUser = getCurrentUser();
         Deal deal = dealRepository.findById(dealId)
-                .orElseThrow(() -> new RuntimeException("Deal not found: " + dealId));
+                .orElseThrow(() -> new NotFoundException("Deal not found: " + dealId));
 
         if (!deal.getOwner().getEmail().equals(currentUser.getEmail())) {
             throw new AccessDeniedException("Only the business owner can make repayments");
         }
         if (deal.getStatus() != DealStatus.ACTIVE) {
-            throw new RuntimeException("This deal is not active");
+            throw new BusinessRuleException("This deal is not active");
         }
 
         Repayment repayment = repaymentId != null
@@ -98,7 +100,7 @@ public class RepaymentService {
                 : repaymentRepository.findByDealId(dealId).stream()
                         .filter(r -> r.getStatus() != RepaymentStatus.COLLECTED)
                         .min(Comparator.comparing(Repayment::getDueDate))
-                        .orElseThrow(() -> new RuntimeException("Nothing is due on this deal"));
+                        .orElseThrow(() -> new BusinessRuleException("Nothing is due on this deal"));
 
         Map<String, Object> response = paystackService.initializeRepayment(repayment);
         repayment.setPaystackRef((String) response.get("reference"));
@@ -140,7 +142,7 @@ public class RepaymentService {
     private Repayment collect(Integer repaymentId, String reference) {
         transactions.executeWithoutResult(status -> {
             Repayment repayment = repaymentRepository.findByIdForUpdate(repaymentId)
-                    .orElseThrow(() -> new RuntimeException("Repayment not found"));
+                    .orElseThrow(() -> new NotFoundException("Repayment not found"));
             if (repayment.getStatus() != RepaymentStatus.COLLECTED) {
                 markRepaymentCollected(repayment, reference);
             }
@@ -227,9 +229,9 @@ public class RepaymentService {
 
     private Repayment getRepaymentForDeal(Integer dealId, Integer repaymentId) {
         Repayment repayment = repaymentRepository.findById(repaymentId)
-                .orElseThrow(() -> new RuntimeException("Repayment not found"));
+                .orElseThrow(() -> new NotFoundException("Repayment not found"));
         if (!repayment.getDeal().getId().equals(dealId)) {
-            throw new RuntimeException("Repayment does not belong to this deal");
+            throw new BusinessRuleException("Repayment does not belong to this deal");
         }
         return repayment;
     }
@@ -237,6 +239,6 @@ public class RepaymentService {
     private User getCurrentUser() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         return userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
     }
 }
