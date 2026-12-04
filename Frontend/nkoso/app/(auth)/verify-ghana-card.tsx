@@ -73,15 +73,20 @@ export default function VerifyGhanaCardScreen() {
     setStatusMessage('Submitting Ghana Card verification...');
     setLoading(true);
     try {
-      const verified = await verifyGhanaCard(card, asset);
-      if (!verified) {
+      const result = await verifyGhanaCard(card, asset);
+      if (result === 'FAILED') {
         setError('We could not verify these details.');
         setStatusMessage('');
         return;
       }
       const currentUser = await getCurrentUser();
       setUser(currentUser);
-      Alert.alert('Verification submitted', 'Ghana Card submitted successfully.');
+      Alert.alert(
+        'Verification submitted',
+        result === 'PENDING'
+          ? 'Your Ghana Card is being reviewed. You can continue while we check it.'
+          : 'Ghana Card verified successfully.'
+      );
       router.push('/(auth)/verify-momo');
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Please try again.');

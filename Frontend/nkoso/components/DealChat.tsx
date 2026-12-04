@@ -9,7 +9,7 @@ import { cardStyles } from '@/components/ui/Card';
 import { ScreenState } from '@/components/ui/ScreenState';
 import { getDealMessages, sendDealMessage } from '@/services/api';
 import { BASE_URL } from '@/services/backendClient';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { tokenStore } from '@/services/tokenStore';
 import { useAuthStore } from '@/store/authStore';
 
 export default function DealChat({ dealId }: { dealId: string }) {
@@ -38,7 +38,7 @@ export default function DealChat({ dealId }: { dealId: string }) {
 
     // 2. Connect WebSocket
     const connectWS = async () => {
-      const token = await AsyncStorage.getItem('token');
+      const token = await tokenStore.get('token');
       
       stompClient.current = new Client({
         webSocketFactory: () => new SockJS(`${BASE_URL}/ws`),

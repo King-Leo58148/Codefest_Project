@@ -63,8 +63,7 @@ export default function PitchDetailScreen() {
       value: pitch.offerType === 'FIXED' ? `GH₵${pitch.offerValue}` : `${pitch.offerValue}%` 
     },
     { label: 'Pre-money valuation', value: `GH₵${(pitch.preMoneyValuation ?? 0).toLocaleString()}` },
-    { label: 'Min investment', value: `GH₵${(pitch.minInvestment ?? 0).toLocaleString()}` },
-    { label: 'Max investment', value: `GH₵${(pitch.maxInvestment ?? 0).toLocaleString()}` },
+    { label: 'Min investment', value: `GH₵${(pitch.minimumInvestment ?? 0).toLocaleString()}` },
   ];
 
   return (
@@ -140,9 +139,6 @@ export default function PitchDetailScreen() {
 
           <View style={styles.progressFooter}>
             <Text style={styles.progressPercent}>{fundedPercent.toFixed(0)}% funded</Text>
-            <Text style={[styles.investorCount, { color: colors.textSecondary }]}>
-              {pitch.totalBids || 0} bids received
-            </Text>
           </View>
         </View>
 
@@ -162,34 +158,8 @@ export default function PitchDetailScreen() {
         {/* Business Overview / Elevator Pitch */}
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>About the Business</Text>
-          <Text style={[styles.bodyText, { color: colors.textSecondary }]}>{pitch.summary}</Text>
+          <Text style={[styles.bodyText, { color: colors.textSecondary }]}>{pitch.description || pitch.shortDescription}</Text>
         </View>
-
-        {/* Problem & Solution */}
-        {(pitch.problem || pitch.solution) && (
-          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            {pitch.problem ? (
-              <View style={{ marginBottom: 16 }}>
-                <Text style={[styles.subSectionTitle, { color: colors.textPrimary }]}>The Problem</Text>
-                <Text style={[styles.bodyText, { color: colors.textSecondary }]}>{pitch.problem}</Text>
-              </View>
-            ) : null}
-            {pitch.solution ? (
-              <View>
-                <Text style={[styles.subSectionTitle, { color: colors.textPrimary }]}>Our Solution</Text>
-                <Text style={[styles.bodyText, { color: colors.textSecondary }]}>{pitch.solution}</Text>
-              </View>
-            ) : null}
-          </View>
-        )}
-
-        {/* Market Traction */}
-        {pitch.traction ? (
-          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Market Traction</Text>
-            <Text style={[styles.bodyText, { color: colors.textSecondary }]}>{pitch.traction}</Text>
-          </View>
-        ) : null}
 
         {/* Founder & Business Info */}
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>

@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ActivityItem,
   Bid,
@@ -13,13 +12,14 @@ import {
   VerificationAsset,
 } from '@/types';
 import { request } from './backendClient';
+import { tokenStore } from './tokenStore';
 import {
   AuthSession,
   buildAuthenticatedSession,
   getAccessToken,
   normalizeBackendUser,
 } from './authSession';
-import { createAccountApi } from './accountApi';
+import { createAccountApi, type GhanaCardResult } from './accountApi';
 import { createOwnerDataApi } from './ownerData';
 import { createPaymentApi } from './paymentApi';
 
@@ -51,14 +51,14 @@ async function getAuthenticatedUser(): Promise<User> {
 }
 
 async function persistAuthSession(session: AuthSession): Promise<void> {
-  const writes = [AsyncStorage.setItem('token', session.token)];
+  const writes = [tokenStore.set('token', session.token)];
 
   if (session.refreshToken) {
-    writes.push(AsyncStorage.setItem('refreshToken', session.refreshToken));
+    writes.push(tokenStore.set('refreshToken', session.refreshToken));
   }
 
   if (session.expiresIn != null) {
-    writes.push(AsyncStorage.setItem('tokenExpiresIn', String(session.expiresIn)));
+    writes.push(tokenStore.set('tokenExpiresIn', String(session.expiresIn)));
   }
 
   await Promise.all(writes);
@@ -72,7 +72,7 @@ export async function loginUser(email: string, password: string): Promise<AuthSe
     body: JSON.stringify({ email, password }),
   });
 
-  await AsyncStorage.setItem('token', getAccessToken(loginResponse as any));
+  await tokenStore.set('token', getAccessToken(loginResponse as any));
   const userResponse = await getAuthenticatedUser();
   const session = buildAuthenticatedSession(loginResponse as any, userResponse);
   await persistAuthSession(session);
@@ -94,7 +94,7 @@ export const updateProfile = accountApi.updateProfile;
 export async function verifyGhanaCard(
   ghanaCardNumber: string,
   asset: VerificationAsset
-): Promise<boolean> {
+): Promise<GhanaCardResult> {
   return accountApi.verifyGhanaCard(ghanaCardNumber, asset);
 }
 
@@ -272,9 +272,6 @@ export const initiatePayment = paymentApi.initiatePayment;
 // Auth Additions
 export async function logoutUser(): Promise<void> {
   return request('/auth/logout', { method: 'POST' }) as Promise<void>;
-}
-export async function refreshToken(): Promise<any> {
-  return request('/auth/refresh', { method: 'POST' });
 }
 export async function getCurrentUser(): Promise<User> {
   return normalizeBackendUser(await request('/auth/me'));

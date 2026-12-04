@@ -55,5 +55,10 @@ test('ghana card verification respects an explicit backend verified=false result
     uri: 'file:///ghana-card.jpg',
   });
 
-  assert.equal(verified, false);
+  assert.equal(verified, 'FAILED');
+});
+
+test('a ghana card waiting for review is reported as pending, not failed', async () => {
+  const accountApi = createAccountApi(async () => ({ verified: false, status: 'PENDING' }), normalizeUser);
+  assert.equal(await accountApi.verifyGhanaCard('GHA-123456789-1', { uri: 'file:///c.jpg' }), 'PENDING');
 });

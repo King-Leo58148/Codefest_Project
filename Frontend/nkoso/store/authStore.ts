@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { User } from '@/types';
+import { tokenStore } from '@/services/tokenStore';
 
 interface AuthState {
   user: User | null;
@@ -29,18 +30,18 @@ export const useAuthStore = create<AuthState>((set) => ({
   setToken: (token) => {
     set({ token });
     if (token) {
-      AsyncStorage.setItem('token', token);
+      tokenStore.set('token', token);
     } else {
-      AsyncStorage.removeItem('token');
+      tokenStore.remove('token');
     }
   },
 
   logout: async () => {
     await Promise.all([
       AsyncStorage.removeItem('user'),
-      AsyncStorage.removeItem('token'),
-      AsyncStorage.removeItem('refreshToken'),
-      AsyncStorage.removeItem('tokenExpiresIn'),
+      tokenStore.remove('token'),
+      tokenStore.remove('refreshToken'),
+      tokenStore.remove('tokenExpiresIn'),
     ]);
     set({ user: null, token: null });
   },
@@ -49,7 +50,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       const [userStr, token] = await Promise.all([
         AsyncStorage.getItem('user'),
-        AsyncStorage.getItem('token'),
+        tokenStore.get('token'),
       ]);
       const user = userStr ? JSON.parse(userStr) : null;
       set({ user, token: token ?? null, isLoading: false });

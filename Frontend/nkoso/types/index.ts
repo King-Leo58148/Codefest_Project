@@ -99,6 +99,8 @@ export interface Pitch {
 export interface Bid {
   id: string;
   pitchId: string;
+  /** business name of the pitch, when the backend nests it */
+  pitchTitle?: string;
   investorId: string;
   investorName: string;
   amount: number;
@@ -113,6 +115,7 @@ export interface Bid {
 export interface Deal {
   id: string;
   pitchId: string;
+  pitchTitle?: string;
   bidId: string;
   businessName: string;
   ownerName?: string;
