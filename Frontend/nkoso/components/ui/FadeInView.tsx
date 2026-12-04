@@ -1,12 +1,12 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, ViewStyle } from 'react-native';
+import { Animated, StyleProp, ViewStyle } from 'react-native';
 
 interface FadeInViewProps {
   children: React.ReactNode;
   delay?: number;
   duration?: number;
   offset?: number;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
 }
 
 export function FadeInView({
@@ -50,7 +50,7 @@ interface SlideInViewProps {
   delay?: number;
   duration?: number;
   from?: 'left' | 'right';
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
 }
 
 export function SlideInView({

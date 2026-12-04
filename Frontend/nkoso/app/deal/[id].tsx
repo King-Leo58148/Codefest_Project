@@ -69,7 +69,7 @@ export default function DealRoomScreen() {
   });
 
   const verifyPaymentMutation = useMutation({
-    mutationFn: (reference: string) => verifyPayment(reference),
+    mutationFn: (reference: string) => verifyPayment(id as string, reference),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['deal', id] });
       queryClient.invalidateQueries({ queryKey: ['myDeals'] });
@@ -121,7 +121,7 @@ export default function DealRoomScreen() {
   const handlePay = async () => {
     try {
       const response = await initiatePaymentMutation.mutateAsync();
-      const authorizationUrl = response.authorization_url || response.authorizationUrl;
+      const authorizationUrl = response.authorization_url;
       const reference = response.reference;
 
       if (!authorizationUrl) {
