@@ -1,30 +1,21 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Outlet, NavLink, useNavigate } from 'react-router-dom'
 import api from '../api'
 import { motion, AnimatePresence } from 'motion/react'
 import {
   LayoutDashboard, FileText, Users, Briefcase,
   Building2, CreditCard, Bell, LogOut, Search,
-  PlusCircle, TrendingUp, Activity, User, Menu, X, ChevronRight, Globe
+  PlusCircle, TrendingUp, Activity, User, Menu, X, Globe
 } from 'lucide-react'
-import BorderBeam from './magic/BorderBeam'
 import { currentUser, endSession, isOwner, isInvestor } from '../lib/session'
 
 function Layout() {
   const navigate = useNavigate()
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const [role, setRole] = useState('')
+  const [role] = useState(() => currentUser()?.role || '')
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [userName, setUserName] = useState('')
-
-  useEffect(() => {
-    const user = currentUser()
-    const currentRole = user?.role || ''
-    const name = user?.name || ''
-    setRole(currentRole)
-    setUserName(name)
-  }, [])
+  const [userName] = useState(() => currentUser()?.name || '')
 
   function handleLogout() {
     api.post('/auth/logout').catch(() => {})
@@ -93,7 +84,7 @@ function Layout() {
   const portalLabel = role === 'ADMIN' ? 'Admin Portal' : isOwner(role) ? 'Owner Portal' : 'Investor Portal'
   const roleAccent = role === 'ADMIN' ? '#f59e0b' : isOwner(role) ? '#10b981' : '#3b82f6'
 
-  const SidebarContent = () => (
+  const renderSidebar = () => (
     <div className="flex h-full flex-col">
       {/* Logo */}
       <div className="px-5 pt-6 pb-4">
@@ -195,7 +186,7 @@ function Layout() {
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex flex-col fixed inset-y-0 left-0 w-64 z-30"
         style={{ background: 'linear-gradient(180deg, #0f172a 0%, #111827 100%)', borderRight: '1px solid rgba(255,255,255,0.06)' }}>
-        <SidebarContent />
+        {renderSidebar()}
       </aside>
 
       {/* Mobile sidebar backdrop */}
@@ -218,7 +209,7 @@ function Layout() {
             className="fixed inset-y-0 left-0 w-64 z-50 lg:hidden"
             style={{ background: '#0f172a', borderRight: '1px solid rgba(255,255,255,0.06)' }}
           >
-            <SidebarContent />
+            {renderSidebar()}
           </motion.aside>
         )}
       </AnimatePresence>

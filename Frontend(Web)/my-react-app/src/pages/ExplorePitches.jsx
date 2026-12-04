@@ -1,10 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
-import { Search, Filter, MapPin, TrendingUp, ArrowUpRight } from 'lucide-react'
+import { MapPin, ArrowUpRight } from 'lucide-react'
 import api from '../api'
-import BlurFade from '../components/magic/BlurFade'
-import Particles from '../components/magic/Particles'
 
 function ExplorePitches() {
   const navigate = useNavigate()
@@ -172,3 +170,4 @@ function ExplorePitches() {
 }
 
 export default ExplorePitches
+

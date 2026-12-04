@@ -1,10 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { motion } from 'motion/react'
 import { Building2, CheckCircle, Clock, XCircle, AlertCircle, RefreshCw, Search } from 'lucide-react'
 import api from '../api'
 import BlurFade from '../components/magic/BlurFade'
-import NumberTicker from '../components/magic/NumberTicker'
 
 const WORKFLOW_STEPS = [
   { id: 1, label: 'Signatures Collected', desc: 'Both parties sign agreement' },
@@ -214,7 +212,7 @@ function MFIWorkflow() {
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {filteredDeals.map((deal, i) => {
+              {filteredDeals.map((deal) => {
                 const businessName = deal.pitch?.businessName || deal.bid?.pitch?.businessName || 'Enterprise Deal'
                 const ownerName = deal.owner?.name || 'Business Owner'
                 const investorName = deal.investor?.name || deal.bid?.investor?.name || 'Accredited Investor'
@@ -287,3 +285,4 @@ function MFIWorkflow() {
 }
 
 export default MFIWorkflow
+

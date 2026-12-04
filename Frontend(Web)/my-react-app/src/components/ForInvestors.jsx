@@ -138,7 +138,7 @@ export default function ForInvestors() {
 
         {/* Alternating feature blocks */}
         <div className="space-y-28">
-          {FEATURES.map((feature, i) => (
+          {FEATURES.map((feature) => (
             <motion.div
               key={feature.title}
               initial={{ opacity: 0, y: 40 }}
@@ -208,3 +208,4 @@ export default function ForInvestors() {
     </section>
   );
 }
+

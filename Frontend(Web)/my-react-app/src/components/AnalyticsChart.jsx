@@ -1,12 +1,11 @@
-import React, { useState, useMemo } from 'react'
-import { TrendingUp, ArrowUpRight, AlertCircle } from 'lucide-react'
+import { useState, useMemo } from 'react'
+import { TrendingUp, ArrowUpRight } from 'lucide-react'
 
 export function AnalyticsChart({
   title = 'Platform Capital Deployment',
   subtitle = 'Investment capital deployment calculated from backend deals',
   deals = [],
   pitches = [],
-  repayments = [],
   color = '#10b981', // Brand Primary Green
 }) {
   const [timeframe, setTimeframe] = useState('6M')
@@ -80,7 +79,7 @@ export function AnalyticsChart({
       start: firstVal,
       hasRealData: allBackendItems.length > 0,
     }
-  }, [deals, pitches, repayments, timeframe])
+  }, [deals, pitches, timeframe])
 
   // Growth Rate Calculation
   const growthRate = useMemo(() => {
@@ -258,3 +257,4 @@ export function AnalyticsChart({
 }
 
 export default AnalyticsChart
+

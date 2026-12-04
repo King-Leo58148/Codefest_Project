@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Briefcase, CheckCircle, Clock, Search } from 'lucide-react'
+import { Briefcase, Search } from 'lucide-react'
 import api from '../api'
 import TransferStatus from '../components/TransferStatus'
 import BlurFade from '../components/magic/BlurFade'
@@ -19,10 +19,6 @@ function DealMonitoring() {
     if (urlQuery) setSearchQuery(urlQuery)
   }, [urlQuery])
 
-  useEffect(() => {
-    fetchDeals()
-  }, [])
-
   async function fetchDeals() {
     try {
       const response = await api.get('/api/admin/deals')
@@ -34,6 +30,10 @@ function DealMonitoring() {
       setLoading(false)
     }
   }
+
+  useEffect(() => {
+    fetchDeals()
+  }, [])
 
   async function handleApproveMfi(dealId) {
     setPendingActionId(dealId)

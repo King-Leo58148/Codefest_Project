@@ -1,14 +1,10 @@
-import React, { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { Bell, FileText, Briefcase, CheckCircle, RefreshCw, CheckCheck } from 'lucide-react'
 import api from '../api'
 
 function Notifications() {
   const [notifications, setNotifications] = useState([])
   const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    fetchNotifications()
-  }, [])
 
   const fetchNotifications = async () => {
     setLoading(true)
@@ -21,6 +17,10 @@ function Notifications() {
       setLoading(false)
     }
   }
+
+  useEffect(() => {
+    fetchNotifications()
+  }, [])
 
   const getIcon = (item) => {
     const text = (item.title || item.message || item.text || item.body || '').toLowerCase()
@@ -99,3 +99,4 @@ function Notifications() {
 }
 
 export default Notifications
+
