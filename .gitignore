@@ -37,9 +37,8 @@ build/
 node_modules/
 dist/
 
-.env
-.env.local
-.env.production
+.env*
+!.env.example
 
 
 *.class
@@ -55,3 +54,8 @@ application-secrets.properties
 # OS
 .DS_Store
 Thumbs.db
+
+### Local and crash files ###
+hs_err_pid*.log
+.expo/
+Microsoft/
