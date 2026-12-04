@@ -56,6 +56,12 @@ public class PaystackService {
             throw new BusinessRuleException("This deal has no repayment terms. Please negotiate a new bid.");
         }
 
+        if (bid.getReturnType() == ReturnType.REVENUE_SHARE
+                && Math.round(deal.getPitch().getMonthlyIncome() * bid.getReturnValue()) < 1) {
+            throw new com.codewithlouis.codefest_project.exceptions.BusinessRuleException(
+                    "A revenue share of this business's declared income would repay nothing. Please negotiate a new bid.");
+        }
+
         double dealAmount = deal.getBid().getAmount();
         double platformFee = calculatePlatformFee(dealAmount);
         double totalAmount = dealAmount + platformFee;

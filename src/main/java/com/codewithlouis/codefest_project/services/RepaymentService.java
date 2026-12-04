@@ -45,15 +45,15 @@ public class RepaymentService {
         List<Repayment> schedule = new ArrayList<>();
 
         ReturnType returnType = deal.getBid().getReturnType();
+        if (returnType == ReturnType.EQUITY) {
+            log.info("Deal {} is EQUITY; no repayment schedule generated", deal.getId());
+            return schedule; // an equity deal need not have a timeline
+        }
+
         int months = deal.getBid().getTimelineMonths();
         double amount = deal.getBid().getAmount();
         double returnValue = deal.getBid().getReturnValue();
         double monthlyIncome = deal.getPitch().getMonthlyIncome();
-
-        if (returnType == ReturnType.EQUITY) {
-            log.info("Deal {} is EQUITY; no repayment schedule generated", deal.getId());
-            return schedule;
-        }
 
         // Work in pesewas so the instalments add up exactly.
         long total = returnType == ReturnType.FIXED
