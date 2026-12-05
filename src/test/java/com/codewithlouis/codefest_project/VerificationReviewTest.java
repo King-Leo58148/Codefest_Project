@@ -144,4 +144,19 @@ class VerificationReviewTest extends ApiTestSupport {
         verifyMomo().andExpect(status().isServiceUnavailable());
         assertFalse(reloaded().isMomoVerified());
     }
+
+    @Test
+    void mockModeAcceptsEveryMtnPrefix() throws Exception {
+        // MTN Ghana numbers start 024, 025, 053, 054, 055 or 059.
+        for (String number : new String[]{"0241234567", "0251234567", "0531234567",
+                "0541234567", "0551234567", "0591234567", "233551234567"}) {
+            mvc.perform(post("/api/verify/momo").header("Authorization", bearer(applicant))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"momoNumber\":\"" + number + "\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.verified").value(true));
+        }
+        mvc.perform(post("/api/verify/momo").header("Authorization", bearer(applicant))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"momoNumber\":\"0201234567\"}"))
+                .andExpect(jsonPath("$.verified").value(false));
+    }
 }
