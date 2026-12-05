@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { motion } from 'motion/react'
 import { FileText, CheckCircle, XCircle, Clock, CheckCheck, Search } from 'lucide-react'
 import api from '../api'
 import BlurFade from '../components/magic/BlurFade'
@@ -69,7 +68,7 @@ function PitchReview() {
   }
 
   const filteredPitches = pitches.filter((p) => {
-    const pitchStr = `${p.businessName || ''} ${p.ownerName || ''} ${p.description || ''} ${p.amountNeeded || ''}`.toLowerCase()
+    const pitchStr = `${p.businessName || ''} ${p.owner?.name || ''} ${p.description || ''} ${p.amountNeeded || ''}`.toLowerCase()
     return !searchQuery.trim() || pitchStr.includes(searchQuery.trim().toLowerCase())
   })
 
@@ -169,7 +168,7 @@ function PitchReview() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="text-lg font-bold text-slate-900">{pitch.businessName}</h3>
-                      <p className="text-xs text-slate-400 mt-0.5">Submitted by <strong className="text-slate-600 font-semibold">{pitch.ownerName || 'Business Owner'}</strong></p>
+                      <p className="text-xs text-slate-400 mt-0.5">Submitted by <strong className="text-slate-600 font-semibold">{pitch.owner?.name || 'Business Owner'}</strong></p>
                     </div>
                     <span className="text-xs font-bold px-3 py-1 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-200/70">
                       GH₵ {pitch.amountNeeded?.toLocaleString() || '50,000'}

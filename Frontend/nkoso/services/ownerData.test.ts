@@ -103,3 +103,10 @@ test('ghana card form data builder uses cardNumber and cardImage keys', () => {
     type: 'image/jpeg',
   });
 });
+
+test('bids and deals carry the business name of their pitch', async () => {
+  const { normalizeDeal } = await import('./ownerData');
+  assert.equal(normalizeBid({ id: 1, pitch: { id: 2, businessName: 'Kente Co' } }).pitchTitle, 'Kente Co');
+  assert.equal(normalizeDeal({ id: 1, pitch: { id: 2, businessName: 'Kente Co' } }).pitchTitle, 'Kente Co');
+  assert.equal(normalizeDeal({ id: 1, bid: { pitch: { businessName: 'Via Bid' } } }).pitchTitle, 'Via Bid');
+});

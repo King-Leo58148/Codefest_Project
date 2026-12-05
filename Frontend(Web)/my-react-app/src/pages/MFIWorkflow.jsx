@@ -1,10 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { motion } from 'motion/react'
 import { Building2, CheckCircle, Clock, XCircle, AlertCircle, RefreshCw, Search } from 'lucide-react'
 import api from '../api'
 import BlurFade from '../components/magic/BlurFade'
-import NumberTicker from '../components/magic/NumberTicker'
 
 const WORKFLOW_STEPS = [
   { id: 1, label: 'Signatures Collected', desc: 'Both parties sign agreement' },
@@ -84,8 +82,8 @@ function MFIWorkflow() {
   const filteredDeals = deals.filter(d => {
     const matchesTab = activeTab === 'ALL' || d.status === activeTab
     const businessName = (d.pitch?.businessName || d.bid?.pitch?.businessName || '').toLowerCase()
-    const ownerName = (d.owner?.fullName || '').toLowerCase()
-    const investorName = (d.investor?.fullName || d.bid?.investor?.fullName || '').toLowerCase()
+    const ownerName = (d.owner?.name || '').toLowerCase()
+    const investorName = (d.investor?.name || d.bid?.investor?.name || '').toLowerCase()
     const query = searchQuery.trim().toLowerCase()
     const matchesSearch = !query || businessName.includes(query) || ownerName.includes(query) || investorName.includes(query)
     
@@ -214,11 +212,11 @@ function MFIWorkflow() {
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {filteredDeals.map((deal, i) => {
+              {filteredDeals.map((deal) => {
                 const businessName = deal.pitch?.businessName || deal.bid?.pitch?.businessName || 'Enterprise Deal'
-                const ownerName = deal.owner?.fullName || 'Business Owner'
-                const investorName = deal.investor?.fullName || deal.bid?.investor?.fullName || 'Accredited Investor'
-                const amount = deal.bid?.amount ?? deal.pitch?.amountNeeded ?? 50000
+                const ownerName = deal.owner?.name || 'Business Owner'
+                const investorName = deal.investor?.name || deal.bid?.investor?.name || 'Accredited Investor'
+                const amount = deal.bid?.amount ?? 0
                 const step = getStepForDeal(deal)
                 const isPending = pendingId === deal.id
 
@@ -287,3 +285,4 @@ function MFIWorkflow() {
 }
 
 export default MFIWorkflow
+

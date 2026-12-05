@@ -13,12 +13,40 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+let refreshing = null;
+
+/** Renews an expired access token once, however many requests failed together. */
+function refreshToken() {
+  if (!refreshing) {
+    const refreshToken = localStorage.getItem('refreshToken');
+    refreshing = (refreshToken
+      ? axios.post(`${BASE_URL}/auth/refresh`, { refreshToken }).then(({ data }) => {
+          localStorage.setItem('token', data.accessToken || data.token);
+          if (data.refreshToken) localStorage.setItem('refreshToken', data.refreshToken);
+          return true;
+        })
+      : Promise.resolve(false)
+    )
+      .catch(() => false)
+      .finally(() => {
+        refreshing = null;
+      });
+  }
+  return refreshing;
+}
+
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response && (error.response.status === 401 || error.response.status === 403)) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('refreshToken');
+  async (error) => {
+    const original = error.config;
+    const isAuthCall = original?.url?.startsWith('/auth/login') || original?.url?.startsWith('/auth/refresh');
+    // 403 means "not allowed", not "logged out": only 401 ends the session.
+    if (error.response?.status === 401 && original && !original._retried && !isAuthCall) {
+      original._retried = true;
+      if (await refreshToken()) {
+        return api(original);
+      }
+      for (const key of ['token', 'refreshToken', 'user']) localStorage.removeItem(key);
       if (window.location.pathname !== '/') {
         window.location.href = '/';
       }

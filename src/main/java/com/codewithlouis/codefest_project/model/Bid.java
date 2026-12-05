@@ -19,6 +19,7 @@ public class Bid {
 
     @ManyToOne
     @JoinColumn(name = "investor_id", nullable = false)
+    @CounterpartyProfile
     private User investor;
 
     @Column(nullable = false)
@@ -32,6 +33,9 @@ public class Bid {
     private Integer timelineMonths;
 
     private String note;
+
+    /** who proposed the current terms; the other side may accept them. Null on old rows means the investor. */
+    private Integer lastOfferById;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

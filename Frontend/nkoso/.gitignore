@@ -41,3 +41,6 @@ expo-web.*.log
 # generated native folders
 /ios
 /android
+
+# compiled unit tests
+.test-build/

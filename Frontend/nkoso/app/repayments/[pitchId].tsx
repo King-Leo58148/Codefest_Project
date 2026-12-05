@@ -60,11 +60,12 @@ export default function RepaymentScheduleScreen() {
   });
 
   const initiatePaymentMutation = useMutation({
-    mutationFn: (repaymentId: string) => initiateRepaymentPayment(repaymentId),
+    mutationFn: (repaymentId: string) => initiateRepaymentPayment(deal!.id, repaymentId),
   });
 
   const verifyPaymentMutation = useMutation({
-    mutationFn: (reference: string) => verifyRepaymentPayment(reference),
+    mutationFn: ({ repaymentId, reference }: { repaymentId: string; reference: string }) =>
+      verifyRepaymentPayment(deal!.id, repaymentId, reference),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['dealRepayments', deal?.id] });
       queryClient.invalidateQueries({ queryKey: ['myDeals'] });
@@ -74,7 +75,7 @@ export default function RepaymentScheduleScreen() {
   const handlePayInstallment = async (repayment: any) => {
     try {
       const response = await initiatePaymentMutation.mutateAsync(repayment.id);
-      const authorizationUrl = response.authorization_url || response.authorizationUrl;
+      const authorizationUrl = response.authorization_url;
       const reference = response.reference;
 
       if (!authorizationUrl) {
@@ -87,7 +88,7 @@ export default function RepaymentScheduleScreen() {
       if (result.type === 'success' || result.type === 'dismiss') {
         if (reference) {
           Alert.alert('Verifying Payment', 'Please wait while we confirm your transaction...');
-          await verifyPaymentMutation.mutateAsync(reference);
+          await verifyPaymentMutation.mutateAsync({ repaymentId: repayment.id, reference });
           Alert.alert('Success 🎉', 'Payment verified successfully!');
         } else {
           refetchRepayments();
@@ -100,14 +101,14 @@ export default function RepaymentScheduleScreen() {
 
   const handleDirectMoMoPay = async (amount: number, note: string) => {
     try {
-      const targetRepayment = rawRepaymentSchedule.find((r: any) => r.status === 'PENDING') || rawRepaymentSchedule[0];
+      const targetRepayment = rawRepaymentSchedule.find((r: any) => r.status === 'PENDING' || r.status === 'MISSED') || rawRepaymentSchedule[0];
       if (!targetRepayment) {
         Alert.alert('Repayment', 'No pending repayment schedule found.');
         return;
       }
 
       const response = await initiatePaymentMutation.mutateAsync(targetRepayment.id);
-      const authorizationUrl = response.authorization_url || response.authorizationUrl;
+      const authorizationUrl = response.authorization_url;
       const reference = response.reference;
 
       if (!authorizationUrl) {
@@ -119,7 +120,7 @@ export default function RepaymentScheduleScreen() {
 
       if (result.type === 'success' || result.type === 'dismiss') {
         if (reference) {
-          await verifyPaymentMutation.mutateAsync(reference);
+          await verifyPaymentMutation.mutateAsync({ repaymentId: targetRepayment.id, reference });
           Alert.alert('Success 🎉', `Direct payback of GH₵${amount.toLocaleString()} processed!`);
         } else {
           refetchRepayments();

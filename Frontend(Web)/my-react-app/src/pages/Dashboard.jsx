@@ -3,6 +3,7 @@ import { Users, Briefcase, FileText, TrendingUp, ArrowUpRight, Activity, Chevron
 import { motion } from 'motion/react'
 import { useNavigate } from 'react-router-dom'
 import api from '../api'
+import { currentUser, isOwner } from '../lib/session'
 import BlurFade from '../components/magic/BlurFade'
 import NumberTicker from '../components/magic/NumberTicker'
 import AnalyticsChart from '../components/AnalyticsChart'
@@ -14,13 +15,7 @@ function Dashboard() {
   const [deals, setDeals] = useState([])
   const [activity, setActivity] = useState([])
   const [loading, setLoading] = useState(true)
-  const [role, setRole] = useState('')
-
-  useEffect(() => {
-    const r = localStorage.getItem('userRole') || 'ADMIN'
-    setRole(r)
-    fetchData(r)
-  }, [])
+  const [role] = useState(() => currentUser()?.role || '')
 
   async function fetchData(r) {
     try {
@@ -46,6 +41,11 @@ function Dashboard() {
     }
   }
 
+  useEffect(() => {
+    fetchData(role)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const quickActions = role === 'ADMIN'
     ? [
         { label: 'Review Pending Pitches', path: '/pitches', count: pitches.length, badgeBg: 'bg-emerald-100 text-emerald-900' },
@@ -54,7 +54,7 @@ function Dashboard() {
         { label: 'Repayment Tracking', path: '/repayments', count: null, badgeBg: '' },
         { label: 'Manage Platform Users', path: '/users', count: users.length, badgeBg: 'bg-slate-200 text-slate-800' },
       ]
-    : role === 'BUSINESS_OWNER'
+    : isOwner(role)
     ? [
         { label: 'Create New Pitch', path: '/create-pitch', count: null, badgeBg: '' },
         { label: 'My Submitted Pitches', path: '/my-pitches', count: pitches.length, badgeBg: 'bg-emerald-100 text-emerald-900' },
@@ -82,7 +82,7 @@ function Dashboard() {
               <p className="text-slate-600 text-sm mt-1.5 max-w-xl leading-relaxed">
                 {role === 'ADMIN'
                   ? 'Monitor active investment flows, evaluate pending business pitches, and oversee MFI legal signoffs across Ghanaian microfinance institutions.'
-                  : role === 'BUSINESS_OWNER'
+                  : isOwner(role)
                   ? 'Track your pitch submissions, monitor deal approvals, and manage capital disbursements.'
                   : 'Discover vetted business opportunities and track your active marketplace investments.'}
               </p>
@@ -94,7 +94,8 @@ function Dashboard() {
             </div>
           </div>
 
-          {/* Right Executive Focal Card */}
+          {/* Right Executive Focal Card (admin only) */}
+          {role === 'ADMIN' && (
           <div className="lg:col-span-4 bg-slate-900 rounded-2xl p-6 text-white shadow-sm flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-3">
@@ -116,10 +117,12 @@ function Dashboard() {
               <ArrowUpRight size={14} />
             </button>
           </div>
+          )}
         </div>
       </BlurFade>
 
       {/* Interactive Analytics SVG Chart Graph */}
+      {role === 'ADMIN' && (
       <BlurFade delay={0.05}>
         <AnalyticsChart
           title="Ghana Investment Capital Flow"
@@ -129,8 +132,10 @@ function Dashboard() {
           color="#10b981"
         />
       </BlurFade>
+      )}
 
-      {/* Asymmetric Stats Grid */}
+      {/* Asymmetric Stats Grid (admin only) */}
+      {role === 'ADMIN' && (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {/* Hero Stat Card (Pending Pitches) */}
         <BlurFade delay={0.08} className="sm:col-span-2 lg:col-span-2">
@@ -159,7 +164,7 @@ function Dashboard() {
         {[
           { label: 'Total Platform Users', value: users.length, icon: Users, color: 'text-indigo-600', bg: 'bg-indigo-50' },
           { label: 'Active Deals', value: deals.length, icon: Briefcase, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-          { label: 'Active Account Ratio', value: users.filter(u => u.status === 'ACTIVE').length, icon: TrendingUp, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+          { label: 'Active Account Ratio', value: users.filter(u => !u.suspended).length, icon: TrendingUp, color: 'text-emerald-600', bg: 'bg-emerald-50' },
         ].map((stat, i) => {
           const Icon = stat.icon
           return (
@@ -183,6 +188,7 @@ function Dashboard() {
           )
         })}
       </div>
+      )}
 
       {/* Main Content Layout */}
       <div className="grid gap-5 lg:grid-cols-5">

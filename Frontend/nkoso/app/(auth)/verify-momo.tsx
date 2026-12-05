@@ -185,6 +185,20 @@ export default function VerifyMomoScreen() {
 }
 
 const styles = StyleSheet.create({
+  verifiedCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 16,
+    borderRadius: 14,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+  },
+  verifiedContent: { flex: 1, gap: 2 },
+  verifiedTitle: { fontSize: 15, fontWeight: '700', color: '#166534' },
+  verifiedText: { fontSize: 13, color: '#166534', lineHeight: 18 },
+  statusText: { fontSize: 13, color: Colors.textSecondary, marginTop: 8 },
   container: {
     flexGrow: 1,
     backgroundColor: '#fff',

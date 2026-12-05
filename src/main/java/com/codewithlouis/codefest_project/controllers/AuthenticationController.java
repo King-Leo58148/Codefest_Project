@@ -1,5 +1,7 @@
 package com.codewithlouis.codefest_project.controllers;
 
+import com.codewithlouis.codefest_project.exceptions.NotFoundException;
+import org.springframework.security.authentication.BadCredentialsException;
 import com.codewithlouis.codefest_project.dto.LoginResponseDto;
 import com.codewithlouis.codefest_project.dto.LoginUserDto;
 import com.codewithlouis.codefest_project.dto.RegisterUserDto;
@@ -73,11 +75,15 @@ public class AuthenticationController {
         String requestToken = body.get("refreshToken");
 
         RefreshToken refreshToken = refreshTokenService.findByToken(requestToken)
-                .orElseThrow(() -> new RuntimeException("Refresh token not found"));
+                .orElseThrow(() -> new BadCredentialsException("Refresh token not found"));
 
         refreshTokenService.verifyExpiration(refreshToken);
 
         User user = refreshToken.getUser();
+        if (!user.isEnabled()) {
+            refreshTokenService.deleteByUser(user);
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
         String newAccessToken = jwtService.generateToken(user);
 
         return ResponseEntity.ok(new LoginResponseDto(
@@ -103,7 +109,7 @@ public class AuthenticationController {
     public ResponseEntity<User> getMe() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
         return ResponseEntity.ok(user);
     }
 

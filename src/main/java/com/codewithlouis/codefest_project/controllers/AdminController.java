@@ -4,20 +4,25 @@ import com.codewithlouis.codefest_project.model.*;
 import com.codewithlouis.codefest_project.services.AdminService;
 import com.codewithlouis.codefest_project.services.PitchService;
 import com.codewithlouis.codefest_project.services.DealService;
+import com.codewithlouis.codefest_project.services.TransferService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin")
+@PreAuthorize("hasRole('ADMIN')")
 @RequiredArgsConstructor
 public class AdminController {
 
     private final AdminService adminService;
     private final PitchService pitchService;
     private final DealService dealService;
+    private final TransferService transferService;
+    private final com.codewithlouis.codefest_project.services.VerificationService verificationService;
 
     // USERS
     @GetMapping("/users")
@@ -80,6 +85,35 @@ public class AdminController {
     @PutMapping("/deals/{dealId}/reject-mfi")
     public ResponseEntity<Deal> rejectMfi(@PathVariable Integer dealId) {
         return ResponseEntity.ok(dealService.rejectMfi(dealId));
+    }
+
+    // TRANSFERS that failed or have been pending too long
+    @PostMapping("/deals/{dealId}/retry-transfer")
+    public ResponseEntity<Deal> retryDealTransfer(@PathVariable Integer dealId) {
+        return ResponseEntity.ok(transferService.retryDeal(dealId));
+    }
+
+    @PostMapping("/repayments/{repaymentId}/retry-transfer")
+    public ResponseEntity<Repayment> retryRepaymentTransfer(@PathVariable Integer repaymentId) {
+        return ResponseEntity.ok(transferService.retryRepayment(repaymentId));
+    }
+
+    // GHANA CARD REVIEW
+    @GetMapping("/verifications/ghana-card/pending")
+    public ResponseEntity<List<com.codewithlouis.codefest_project.dto.PendingVerification>> pendingGhanaCards() {
+        return ResponseEntity.ok(verificationService.pendingGhanaCards());
+    }
+
+    @PutMapping("/verifications/ghana-card/{userId}/approve")
+    public ResponseEntity<Void> approveGhanaCard(@PathVariable Integer userId) {
+        verificationService.reviewGhanaCard(userId, true);
+        return ResponseEntity.ok().build();
+    }
+
+    @PutMapping("/verifications/ghana-card/{userId}/reject")
+    public ResponseEntity<Void> rejectGhanaCard(@PathVariable Integer userId) {
+        verificationService.reviewGhanaCard(userId, false);
+        return ResponseEntity.ok().build();
     }
 
     // REPAYMENTS

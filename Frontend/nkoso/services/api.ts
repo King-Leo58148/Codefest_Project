@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ActivityItem,
   Bid,
@@ -13,17 +12,20 @@ import {
   VerificationAsset,
 } from '@/types';
 import { request } from './backendClient';
+import { tokenStore } from './tokenStore';
 import {
   AuthSession,
   buildAuthenticatedSession,
   getAccessToken,
   normalizeBackendUser,
 } from './authSession';
-import { createAccountApi } from './accountApi';
+import { createAccountApi, type GhanaCardResult } from './accountApi';
 import { createOwnerDataApi } from './ownerData';
+import { createPaymentApi } from './paymentApi';
 
 const accountApi = createAccountApi(request, (user) => normalizeBackendUser(user as any));
 const ownerDataApi = createOwnerDataApi(request);
+const paymentApi = createPaymentApi(request);
 
 const INDUSTRY_QUERY_VALUES: Partial<Record<Industry, string>> = {
   Technology: 'TECHNOLOGY',
@@ -49,14 +51,14 @@ async function getAuthenticatedUser(): Promise<User> {
 }
 
 async function persistAuthSession(session: AuthSession): Promise<void> {
-  const writes = [AsyncStorage.setItem('token', session.token)];
+  const writes = [tokenStore.set('token', session.token)];
 
   if (session.refreshToken) {
-    writes.push(AsyncStorage.setItem('refreshToken', session.refreshToken));
+    writes.push(tokenStore.set('refreshToken', session.refreshToken));
   }
 
   if (session.expiresIn != null) {
-    writes.push(AsyncStorage.setItem('tokenExpiresIn', String(session.expiresIn)));
+    writes.push(tokenStore.set('tokenExpiresIn', String(session.expiresIn)));
   }
 
   await Promise.all(writes);
@@ -70,7 +72,7 @@ export async function loginUser(email: string, password: string): Promise<AuthSe
     body: JSON.stringify({ email, password }),
   });
 
-  await AsyncStorage.setItem('token', getAccessToken(loginResponse as any));
+  await tokenStore.set('token', getAccessToken(loginResponse as any));
   const userResponse = await getAuthenticatedUser();
   const session = buildAuthenticatedSession(loginResponse as any, userResponse);
   await persistAuthSession(session);
@@ -92,7 +94,7 @@ export const updateProfile = accountApi.updateProfile;
 export async function verifyGhanaCard(
   ghanaCardNumber: string,
   asset: VerificationAsset
-): Promise<boolean> {
+): Promise<GhanaCardResult> {
   return accountApi.verifyGhanaCard(ghanaCardNumber, asset);
 }
 
@@ -257,35 +259,19 @@ export async function getDeal(id: string): Promise<Deal | null> {
   return result ?? null;
 }
 
-export async function signDeal(dealId: string, role: 'owner' | 'investor'): Promise<Deal> {
-  return ownerDataApi.normalizeDeal(
-    await request(`/api/deals/${dealId}/sign`, {
-      method: 'POST',
-      body: JSON.stringify({ role }),
-    })
-  );
+export async function signDeal(dealId: string): Promise<Deal> {
+  return ownerDataApi.normalizeDeal(await request(`/api/deals/${dealId}/sign`, { method: 'POST' }));
 }
 
-interface PaystackInitResponse {
-  authorization_url: string;
-  access_code: string;
-  reference: string;
-}
+export type { PaystackInitResponse } from './paymentApi';
 
-export async function initiatePayment(dealId: string): Promise<PaystackInitResponse> {
-  return request(`/api/deals/${dealId}/pay`, {
-    method: 'POST',
-  }) as Promise<PaystackInitResponse>;
-}
+export const initiatePayment = paymentApi.initiatePayment;
 
 // --- Additional Endpoints from API_DOCUMENTATION.md ---
 
 // Auth Additions
 export async function logoutUser(): Promise<void> {
   return request('/auth/logout', { method: 'POST' }) as Promise<void>;
-}
-export async function refreshToken(): Promise<any> {
-  return request('/auth/refresh', { method: 'POST' });
 }
 export async function getCurrentUser(): Promise<User> {
   return normalizeBackendUser(await request('/auth/me'));
@@ -342,12 +328,7 @@ export async function sendDealMessage(dealId: string, text: string): Promise<any
 export async function getChatStatus(dealId: string): Promise<any> {
   return request(`/api/deals/${dealId}/chat-status`);
 }
-export async function verifyPayment(dealId: string, reference: string): Promise<any> {
-  return request(`/api/deals/${dealId}/verify-payment`, {
-    method: 'POST',
-    body: JSON.stringify({ reference }),
-  });
-}
+export const verifyPayment = paymentApi.verifyPayment;
 export async function getDealRepayments(dealId: string): Promise<Repayment[]> {
   try {
     const raw = await request(`/api/deals/${dealId}/repayments`);
@@ -357,39 +338,14 @@ export async function getDealRepayments(dealId: string): Promise<Repayment[]> {
     return [];
   }
 }
-export async function initiateRepaymentPayment(
-  dealId: string,
-  repaymentId?: string,
-  amount?: number
-): Promise<PaystackInitResponse> {
-  const numericDealId = dealId.replace(/\D/g, '') || dealId;
-  const numRepaymentId = repaymentId && !isNaN(Number(repaymentId)) ? Number(repaymentId) : null;
+export const initiateRepaymentPayment = paymentApi.initiateRepayment;
 
-  try {
-    return (await request(`/api/deals/${numericDealId}/repay`, {
-      method: 'POST',
-      body: JSON.stringify({ amount, repaymentId: numRepaymentId }),
-    })) as PaystackInitResponse;
-  } catch (error) {
-    if (numRepaymentId) {
-      return (await request(`/api/deals/${numericDealId}/repayments/${numRepaymentId}/pay`, {
-        method: 'POST',
-      })) as PaystackInitResponse;
-    }
-    throw error;
-  }
-}
 export async function verifyRepaymentPayment(
   dealId: string,
   repaymentId: string,
-  reference: string
+  reference?: string
 ): Promise<Repayment> {
-  return ownerDataApi.normalizeRepayment(
-    await request(`/api/deals/${dealId}/repayments/${repaymentId}/verify-payment`, {
-      method: 'POST',
-      body: JSON.stringify({ reference }),
-    })
-  );
+  return ownerDataApi.normalizeRepayment(await paymentApi.verifyRepayment(dealId, repaymentId, reference));
 }
 
 export async function getAdminDeals(): Promise<Deal[]> {

@@ -190,6 +190,7 @@ export function normalizeBid(input: unknown): Bid {
   return {
     id: readId(bid.id),
     pitchId: readId(bid.pitchId ?? pitch?.id),
+    pitchTitle: readOptionalString(pitch?.businessName),
     investorId: readId(bid.investorId ?? investor?.id),
     investorName: readString(bid.investorName ?? investor?.name),
     amount: readNumber(bid.amount),
@@ -246,6 +247,7 @@ export function normalizeDeal(input: unknown): Deal {
   return {
     id: readId(deal.id),
     pitchId: readId(deal.pitchId ?? pitch?.id ?? asRecord(bid?.pitch)?.id),
+    pitchTitle: readOptionalString(pitch?.businessName ?? asRecord(bid?.pitch)?.businessName),
     bidId: readId(deal.bidId ?? bid?.id),
     businessName: readString(deal.businessName ?? pitch?.businessName),
     ownerName: readOptionalString(deal.ownerName ?? deal.businessOwnerName ?? pitch?.ownerName),

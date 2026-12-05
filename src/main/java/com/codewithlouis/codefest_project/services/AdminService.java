@@ -1,6 +1,8 @@
 package com.codewithlouis.codefest_project.services;
 
 
+import org.springframework.security.access.AccessDeniedException;
+import com.codewithlouis.codefest_project.exceptions.NotFoundException;
 import com.codewithlouis.codefest_project.model.*;
 import com.codewithlouis.codefest_project.repository.*;
 import lombok.RequiredArgsConstructor;
@@ -22,9 +24,9 @@ public class AdminService {
     private void checkAdmin() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
         if (user.getRole() != Role.ADMIN) {
-            throw new RuntimeException("Access denied — Admins only");
+            throw new AccessDeniedException("Access denied — Admins only");
         }
     }
 
@@ -38,11 +40,11 @@ public class AdminService {
     public User suspendUser(Integer userId) {
         checkAdmin();
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
         user.setSuspended(true);
         notificationService.createNotification(
                 user,
-                NotificationType.PITCH_APPROVED,
+                NotificationType.ACCOUNT_SUSPENDED,
                 "Account Suspended",
                 "Your account has been suspended. Contact support for more information.",
                 userId
@@ -53,11 +55,11 @@ public class AdminService {
     public User unsuspendUser(Integer userId) {
         checkAdmin();
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
         user.setSuspended(false);
         notificationService.createNotification(
                 user,
-                NotificationType.PITCH_APPROVED,
+                NotificationType.ACCOUNT_REINSTATED,
                 "Account Reinstated",
                 "Your account has been reinstated. You can now access the platform.",
                 userId
@@ -81,11 +83,11 @@ public class AdminService {
     public Pitch rejectPitch(Integer pitchId) {
         checkAdmin();
         Pitch pitch = pitchRepository.findById(pitchId)
-                .orElseThrow(() -> new RuntimeException("Pitch not found"));
+                .orElseThrow(() -> new NotFoundException("Pitch not found"));
         pitch.setStatus(PitchStatus.REJECTED);
         notificationService.createNotification(
                 pitch.getOwner(),
-                NotificationType.PITCH_APPROVED,
+                NotificationType.PITCH_REJECTED,
                 "Pitch Rejected",
                 "Your pitch '" + pitch.getBusinessName() + "' was rejected by admin.",
                 pitchId

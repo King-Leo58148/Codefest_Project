@@ -15,6 +15,7 @@ public class Notification {
 
     @ManyToOne
     @JoinColumn(name = "user_id", nullable = false)
+    @CounterpartyProfile
     private User user;
 
     @Enumerated(EnumType.STRING)

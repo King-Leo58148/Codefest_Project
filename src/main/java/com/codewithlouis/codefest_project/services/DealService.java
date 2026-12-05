@@ -1,11 +1,17 @@
 package com.codewithlouis.codefest_project.services;
 
+import com.codewithlouis.codefest_project.exceptions.BusinessRuleException;
+import com.codewithlouis.codefest_project.exceptions.NotFoundException;
 import com.codewithlouis.codefest_project.model.*;
 import com.codewithlouis.codefest_project.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+import com.codewithlouis.codefest_project.model.PaymentReference;
+import com.codewithlouis.codefest_project.model.PitchStatus;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -27,19 +33,21 @@ public class DealService {
     private final NotificationService notificationService;
     private final PaystackService paystackService;
     private final ChatPresenceService chatPresenceService;
+    private final TransactionTemplate transactions;
+    private final TransferService transferService;
 
     private User getCurrentUser() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         return userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
     }
 
     public Deal createDeal(Integer bidId) {
         Bid bid = bidRepository.findById(bidId)
-                .orElseThrow(() -> new RuntimeException("Bid not found"));
+                .orElseThrow(() -> new NotFoundException("Bid not found"));
 
         if (dealRepository.findByBidId(bidId).isPresent()) {
-            throw new RuntimeException("Deal already exists for this bid");
+            throw new BusinessRuleException("Deal already exists for this bid");
         }
 
         Deal deal = new Deal();
@@ -70,14 +78,25 @@ public class DealService {
     }
 
     public Deal getDeal(Integer dealId) {
-        User currentUser = getCurrentUser();
-        Deal deal = dealRepository.findById(dealId)
-                .orElseThrow(() -> new RuntimeException("Deal not found"));
+        return requireParty(dealId);
+    }
 
-        if (!deal.getOwner().getEmail().equals(currentUser.getEmail()) &&
-                !deal.getInvestor().getEmail().equals(currentUser.getEmail()) &&
-                currentUser.getRole() != Role.ADMIN) {
-            throw new RuntimeException("You are not part of this deal");
+    /** The deal, if the signed-in user is one of its parties or an admin. */
+    public Deal requireParty(Integer dealId) {
+        return requireParty(dealId, SecurityContextHolder.getContext().getAuthentication().getName());
+    }
+
+    /** As above, for callers such as STOMP handlers that have no security context. */
+    public Deal requireParty(Integer dealId, String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new AccessDeniedException("User not found"));
+        Deal deal = dealRepository.findById(dealId)
+                .orElseThrow(() -> new NotFoundException("Deal not found"));
+
+        if (!deal.getOwner().getEmail().equals(email) &&
+                !deal.getInvestor().getEmail().equals(email) &&
+                user.getRole() != Role.ADMIN) {
+            throw new AccessDeniedException("You are not part of this deal");
         }
 
         return deal;
@@ -101,15 +120,15 @@ public class DealService {
         User currentUser = getCurrentUser();
 
         Deal deal = dealRepository.findByIdForUpdate(dealId)
-                .orElseThrow(() -> new RuntimeException("Deal not found"));
+                .orElseThrow(() -> new NotFoundException("Deal not found"));
 
         if (!deal.getOwner().getEmail().equals(currentUser.getEmail()) &&
                 !deal.getInvestor().getEmail().equals(currentUser.getEmail())) {
-            throw new RuntimeException("You are not part of this deal");
+            throw new AccessDeniedException("You are not part of this deal");
         }
 
         if (deal.getStatus() != DealStatus.PENDING_SIGNATURES) {
-            throw new RuntimeException("This deal is not pending signatures");
+            throw new BusinessRuleException("This deal is not pending signatures");
         }
 
         if (currentUser.getEmail().equals(deal.getOwner().getEmail())) {
@@ -143,14 +162,14 @@ public class DealService {
         User currentUser = getCurrentUser();
 
         if (currentUser.getRole() != Role.ADMIN) {
-            throw new RuntimeException("Only admins can approve MFI");
+            throw new AccessDeniedException("Only admins can approve MFI");
         }
 
         Deal deal = dealRepository.findById(dealId)
-                .orElseThrow(() -> new RuntimeException("Deal not found"));
+                .orElseThrow(() -> new NotFoundException("Deal not found"));
 
         if (deal.getStatus() != DealStatus.PENDING_MFI) {
-            throw new RuntimeException("This deal is not pending MFI review");
+            throw new BusinessRuleException("This deal is not pending MFI review");
         }
 
         deal.setMfiApproved(true);
@@ -171,14 +190,14 @@ public class DealService {
         User currentUser = getCurrentUser();
 
         if (currentUser.getRole() != Role.ADMIN) {
-            throw new RuntimeException("Only admins can reject MFI");
+            throw new AccessDeniedException("Only admins can reject MFI");
         }
 
         Deal deal = dealRepository.findById(dealId)
-                .orElseThrow(() -> new RuntimeException("Deal not found"));
+                .orElseThrow(() -> new NotFoundException("Deal not found"));
 
         if (deal.getStatus() != DealStatus.PENDING_MFI) {
-            throw new RuntimeException("This deal is not pending MFI review");
+            throw new BusinessRuleException("This deal is not pending MFI review");
         }
 
         deal.setMfiApproved(false);
@@ -186,14 +205,14 @@ public class DealService {
 
         notificationService.createNotification(
                 deal.getOwner(),
-                NotificationType.MFI_APPROVED,
+                NotificationType.DEAL_REJECTED,
                 "Deal Rejected",
                 "The deal for " + deal.getPitch().getBusinessName() + " was rejected during MFI review.",
                 deal.getId()
         );
         notificationService.createNotification(
                 deal.getInvestor(),
-                NotificationType.MFI_APPROVED,
+                NotificationType.DEAL_REJECTED,
                 "Deal Rejected",
                 "The deal for " + deal.getPitch().getBusinessName() + " was rejected during MFI review.",
                 deal.getId()
@@ -210,18 +229,18 @@ public class DealService {
     // on the message-handling thread — the sender comes from the STOMP Principal.
     public Message sendMessage(Integer dealId, String content, String senderEmail) {
         User sender = userRepository.findByEmail(senderEmail)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
         return sendMessage(dealId, content, sender);
     }
 
     private Message sendMessage(Integer dealId, String content, User sender) {
         Deal deal = dealRepository.findById(dealId)
-                .orElseThrow(() -> new RuntimeException("Deal not found"));
+                .orElseThrow(() -> new NotFoundException("Deal not found"));
 
         boolean isParty = sender.getEmail().equals(deal.getOwner().getEmail())
                 || sender.getEmail().equals(deal.getInvestor().getEmail());
         if (!isParty) {
-            throw new RuntimeException("You are not a party to this deal");
+            throw new AccessDeniedException("You are not a party to this deal");
         }
 
         User otherParty = sender.getEmail().equals(deal.getOwner().getEmail())
@@ -308,50 +327,38 @@ public class DealService {
         Deal deal = getDeal(dealId);
 
         if (!deal.getInvestor().getEmail().equals(currentUser.getEmail())) {
-            throw new RuntimeException("Only the investor can initiate payment");
+            throw new AccessDeniedException("Only the investor can initiate payment");
         }
 
         return paystackService.initializePayment(deal);
     }
 
-    @Transactional
     public Deal verifyPayment(Integer dealId, String reference) {
-        Deal deal = dealRepository.findByIdForUpdate(dealId)
-                .orElseThrow(() -> new RuntimeException("Deal not found"));
+        Deal deal = requireParty(dealId);
 
-        if (deal.getStatus() == DealStatus.ACTIVE) {
+        if (deal.getStatus() == DealStatus.ACTIVE || deal.getStatus() == DealStatus.COMPLETED) {
             return deal;
         }
-
-        String ref = (reference != null && !reference.isBlank())
-                ? reference
-                : deal.getPaystackRef();
-
-        if (ref == null || ref.isBlank()) {
-            throw new RuntimeException("No payment reference found. Please initiate payment first.");
+        if (deal.getStatus() != DealStatus.PAYMENT_PENDING) {
+            throw new BusinessRuleException("This deal is not awaiting payment");
         }
 
-        boolean paid = paystackService.verifyPayment(ref);
-
-        if (!paid) {
-            throw new RuntimeException("Payment not confirmed by Paystack yet. If you completed checkout, please try again in a moment.");
-        }
-
-        return activateDealAfterPayment(deal);
+        PaymentReference paid = paystackService.requirePaid(paystackService.referencesFor(deal), reference);
+        return activate(dealId, paid.getReference());
     }
 
     /**
-     * Called by the Paystack webhook whenever a charge.success event is received.
-     * This is independent of the frontend calling /verify-payment; Paystack
-     * app never calls verify-payment (closed early, crashed, no network, etc.).
+     * Called for every webhook whose signature has been checked. It covers the case where
+     * the app never calls verify-payment (closed early, crashed, no network).
      */
-    @Transactional
     public void handlePaystackWebhook(Map<String, Object> payload) {
         String event = (String) payload.get("event");
         if ("charge.success".equals(event)) {
             handleChargeSuccess(payload);
-        } else if ("transfer.success".equals(event)) {
-            handleTransferSuccess(payload);
+        } else if (event != null && event.startsWith("transfer.")
+                && payload.get("data") instanceof Map<?, ?> data
+                && data.get("reference") instanceof String reference) {
+            transferService.handleTransferEvent(event, reference);
         }
     }
 
@@ -360,141 +367,61 @@ public class DealService {
         if (!(dataObj instanceof Map)) {
             return;
         }
-        Map<String, Object> data = (Map<String, Object>) dataObj;
-        String reference = (String) data.get("reference");
-
+        String reference = (String) ((Map<String, Object>) dataObj).get("reference");
         if (reference == null || reference.isBlank()) {
             return;
         }
 
-        if (reference.startsWith("NKOSO-REPAY-")) {
+        PaymentReference issued = paystackService.findReference(reference).orElse(null);
+        if (reference.startsWith("NKOSO-REPAY-") || (issued != null && issued.getRepaymentId() != null)) {
             repaymentService.handlePaystackCharge(reference);
             return;
         }
 
-        Deal deal = dealRepository.findByPaystackRef(reference).orElse(null);
-        if (deal == null) {
+        Deal deal = issued != null
+                ? dealRepository.findById(issued.getDealId()).orElse(null)
+                : dealRepository.findByPaystackRef(reference).orElse(null);
+        if (deal == null || deal.getStatus() != DealStatus.PAYMENT_PENDING) {
             return;
         }
 
-        // Re-fetch with lock to avoid racing with a concurrent verify-payment call
-        deal = dealRepository.findByIdForUpdate(deal.getId())
-                .orElseThrow(() -> new RuntimeException("Deal not found"));
-
-        if (deal.getStatus() == DealStatus.ACTIVE) {
-            return; // already processed, idempotent no-op
-        }
-
-        boolean paid = paystackService.verifyPayment(reference);
-        if (!paid) {
-            return;
-        }
-
-        activateDealAfterPayment(deal);
-    }
-
-    private void handleTransferSuccess(Map<String, Object> payload) {
-        Object dataObj = payload.get("data");
-        if (!(dataObj instanceof Map)) {
-            return;
-        }
-        Map<String, Object> data = (Map<String, Object>) dataObj;
-        String reference = (String) data.get("reference");
-
-        if (reference == null || reference.isBlank()) {
-            return;
-        }
-        
-        String chargeReference = reference;
-        if (reference.endsWith("-DISB")) {
-            chargeReference = reference.substring(0, reference.length() - 5);
-        }
-        
-        // The transfer reference was set in PaystackService.disburseFunds
-        Deal deal = dealRepository.findByPaystackRef(chargeReference).orElse(null);
-        if (deal == null) {
-            return;
-        }
-
-        deal = dealRepository.findByIdForUpdate(deal.getId())
-                .orElseThrow(() -> new RuntimeException("Deal not found"));
-
-        if (!deal.isDisbursed()) {
-            deal.setDisbursed(true);
-            deal.setDisbursedAt(LocalDateTime.now());
-            dealRepository.save(deal);
-
-            notificationService.createNotification(
-                    deal.getOwner(),
-                    NotificationType.PAYMENT_RECEIVED,
-                    "Payment Received",
-                    "GHS " + getNetDisbursementAmount(deal) + " has been disbursed to your MoMo account for deal #" + deal.getId(),
-                    deal.getId()
-            );
+        boolean paid = paystackService.referencesFor(deal).stream()
+                .filter(r -> r.getReference().equals(reference))
+                .anyMatch(paystackService::isPaid);
+        if (paid) {
+            activate(deal.getId(), reference);
         }
     }
 
-    /**
-     * Shared logic: marks a deal ACTIVE, credits the pitch, generates the
-     * repayment schedule, and attempts disbursement (non-fatal on failure).
-     * Called from both verifyPayment() and handlePaystackWebhook().
-     */
-    private Deal activateDealAfterPayment(Deal deal) {
+    /** Activates a deal exactly once, however many callers confirm the same charge. */
+    private Deal activate(Integer dealId, String reference) {
+        transactions.executeWithoutResult(status -> {
+            Deal deal = dealRepository.findByIdForUpdate(dealId)
+                    .orElseThrow(() -> new NotFoundException("Deal not found"));
+            if (deal.getStatus() == DealStatus.PAYMENT_PENDING) {
+                deal.setPaystackRef(reference);
+                activateDealAfterPayment(deal);
+            }
+        });
+        // after the commit: an outage at Paystack must not undo a confirmed payment
+        transferService.disburseDeal(dealId);
+        return dealRepository.findById(dealId).orElseThrow();
+    }
+
+    /** Marks a deal ACTIVE, credits the pitch and generates the repayment schedule. */
+    private void activateDealAfterPayment(Deal deal) {
         deal.setStatus(DealStatus.ACTIVE);
         double dealAmount = deal.getBid().getAmount();
-        double platformFee = paystackService.calculatePlatformFee(dealAmount);
-        deal.setPlatformFee(platformFee);
+        deal.setPlatformFee(paystackService.calculatePlatformFee(dealAmount));
         deal.setNetDisbursementAmount(dealAmount);
 
         Pitch pitch = deal.getPitch();
         double currentRaised = pitch.getAmountRaised() != null ? pitch.getAmountRaised() : 0.0;
-        pitch.setAmountRaised(currentRaised + deal.getBid().getAmount());
+        pitch.setAmountRaised(currentRaised + dealAmount);
+        pitch.setStatus(PitchStatus.FUNDED);
         pitchRepository.save(pitch);
 
         repaymentService.generateRepaymentSchedule(deal);
-
-        Deal saved = dealRepository.save(deal);
-
-        try {
-            // Call Paystack to initiate the transfer
-            paystackService.disburseFunds(saved);
-            saved.setDisbursed(true);
-            saved.setDisbursedAt(LocalDateTime.now());
-            saved = dealRepository.save(saved);
-
-            notificationService.createNotification(
-                    saved.getOwner(),
-                    NotificationType.PAYMENT_RECEIVED,
-                    "Payment Received",
-                    "GHS " + String.format("%.2f", getNetDisbursementAmount(saved)) + " has been disbursed to your MoMo account for deal #" + saved.getId() + ". Platform fee of GHS " + String.format("%.2f", getPlatformFee(saved)) + " was retained by Nkoso.",
-                    saved.getId()
-            );
-        } catch (Exception e) {
-            System.err.println("=== DISBURSEMENT FAILED for deal #" + saved.getId() + " ===");
-            System.err.println("Error: " + e.getMessage());
-            e.printStackTrace();
-
-            notificationService.createNotification(
-                    saved.getOwner(),
-                    NotificationType.PAYMENT_RECEIVED,
-                    "Disbursement Pending",
-                    "Payment was confirmed for deal #" + saved.getId() + ", but Paystack transfer did not complete yet. Nkoso will retry or review this disbursement.",
-                    saved.getId()
-            );
-        }
-
-        return saved;
-    }
-
-    private double getPlatformFee(Deal deal) {
-        return deal.getPlatformFee() != null
-                ? deal.getPlatformFee()
-                : paystackService.calculatePlatformFee(deal.getBid().getAmount());
-    }
-
-    private double getNetDisbursementAmount(Deal deal) {
-        return deal.getNetDisbursementAmount() != null
-                ? deal.getNetDisbursementAmount()
-                : deal.getBid().getAmount();
+        dealRepository.save(deal);
     }
 }

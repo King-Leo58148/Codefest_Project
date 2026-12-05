@@ -1,6 +1,6 @@
 // Nav — Motion scroll progress + smooth section links
 // Library: Motion (useScroll + useSpring for progress bar)
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, useScroll, useSpring } from 'motion/react';
 
 const NAV_LINKS = [
@@ -69,3 +69,4 @@ export default function Nav() {
     </>
   );
 }
+

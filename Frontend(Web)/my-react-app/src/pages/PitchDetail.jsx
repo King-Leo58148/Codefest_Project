@@ -1,10 +1,13 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { motion } from 'motion/react'
-import { MapPin, ArrowLeft, Calendar, BadgeCheck } from 'lucide-react'
+import { MapPin, ArrowLeft } from 'lucide-react'
 import api from '../api'
+import { currentUser, isInvestor, errorMessage } from '../lib/session'
+import { isSameUser } from '../lib/identity'
+import TermsForm from '../components/bids/TermsForm'
+import BidActions from '../components/bids/BidActions'
+import { describeTerms } from '../components/bids/terms'
 import BlurFade from '../components/magic/BlurFade'
-import BorderBeam from '../components/magic/BorderBeam'
 
 function PitchDetail() {
   const { id } = useParams()
@@ -12,52 +15,48 @@ function PitchDetail() {
   const [pitch, setPitch] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [userRole, setUserRole] = useState('')
-  const [bidding, setBidding] = useState(false)
-  const [bidAmount, setBidAmount] = useState('')
-  const [bidError, setBidError] = useState('')
+  const me = currentUser()
+  const [bids, setBids] = useState([])
   const [bidSuccess, setBidSuccess] = useState('')
 
   useEffect(() => {
-    const role = localStorage.getItem('userRole')
-    setUserRole(role)
-
+    let cancelled = false
     async function fetchPitch() {
       try {
         const response = await api.get(`/api/pitches/${id}`)
+        if (cancelled) return
         setPitch(response.data)
+        if (isSameUser(response.data.owner, me)) {
+          const bidRes = await api.get(`/api/pitches/${id}/bids`)
+          if (!cancelled) setBids(bidRes.data || [])
+        }
       } catch (err) {
-        setError('Failed to load pitch details.')
+        if (!cancelled) setError(errorMessage(err, 'Failed to load pitch details.'))
       } finally {
-        setLoading(false)
+        if (!cancelled) setLoading(false)
       }
     }
     fetchPitch()
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
-  const handlePlaceBid = async (e) => {
-    e.preventDefault()
-    setBidding(true)
-    setBidError('')
-    
+  const isMine = isSameUser(pitch?.owner, me)
+  const canBid = !!me && !isMine && isInvestor(me.role) && pitch?.status === 'LIVE'
+
+  const placeBid = async (payload) => {
     try {
-      await api.post('/api/bids', {
-        pitchId: parseInt(id),
-        amount: parseFloat(bidAmount)
-      })
-      setBidSuccess('Your investment bid has been placed successfully!')
-      setBidAmount('')
-      setTimeout(() => navigate('/my-bids'), 3000)
+      await api.post(`/api/pitches/${id}/bids`, payload)
+      setBidSuccess('Your bid has been sent to the business owner.')
+      setTimeout(() => navigate('/my-bids'), 2000)
     } catch (err) {
-      const serverMsg = err.response?.data?.message || err.response?.data?.error || err.message || ''
-      if (serverMsg.toLowerCase().includes('verification') || serverMsg.includes('Please complete verification process')) {
-        setBidError('Please complete verification process.')
-      } else {
-        setBidError(err.response?.data?.error || err.response?.data?.message || 'Failed to place bid.')
-      }
-    } finally {
-      setBidding(false)
+      throw new Error(errorMessage(err, 'Failed to place bid.'), { cause: err })
     }
+  }
+
+  const bidChanged = (updated) => {
+    setBids((prev) => prev.map((b) => (b.id === updated.id ? { ...b, ...updated } : b)))
+    if (updated.status === 'ACCEPTED') navigate('/my-deals')
   }
 
   if (loading) {
@@ -119,10 +118,13 @@ function PitchDetail() {
               
               <div className="my-8 h-px bg-slate-100"></div>
               
-              <h3 className="text-lg font-semibold text-slate-900 mb-3">Purpose of Funds</h3>
+              <h3 className="text-lg font-semibold text-slate-900 mb-3">What the owner offers</h3>
               <div className="bg-slate-50 rounded-xl p-5 border border-slate-100">
-                <p className="text-slate-700 italic">"{pitch.purpose}"</p>
+                <p className="text-slate-700">{describeTerms({ returnType: pitch.offerType, returnValue: pitch.offerValue }) || 'Not specified'}</p>
               </div>
+              {pitch.videoUrl && (
+                <video src={pitch.videoUrl} controls className="mt-6 w-full rounded-xl border border-slate-200" />
+              )}
             </div>
           </div>
           
@@ -130,13 +132,15 @@ function PitchDetail() {
             <h3 className="text-lg font-semibold text-slate-900 mb-4">Owner Information</h3>
             <div className="flex items-center gap-4">
               <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-700 font-semibold text-lg border border-slate-200">
-                {pitch.ownerName?.charAt(0) || '?'}
+                {pitch.owner?.name?.charAt(0) || '?'}
               </div>
               <div>
-                <p className="font-medium text-slate-900">{pitch.ownerName}</p>
-                <div className="mt-1">
-                  <span className="bg-green-50 text-green-700 border border-green-200 px-2 py-0.5 rounded text-[10px] uppercase font-semibold">Identity Verified</span>
-                </div>
+                <p className="font-medium text-slate-900">{pitch.owner?.name}</p>
+                {pitch.owner?.ghanaCardVerified && (
+                  <div className="mt-1">
+                    <span className="bg-green-50 text-green-700 border border-green-200 px-2 py-0.5 rounded text-[10px] uppercase font-semibold">Identity Verified</span>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -153,62 +157,59 @@ function PitchDetail() {
             
             <div className="space-y-4 mb-8">
               <div className="flex items-center justify-between text-sm">
+                <span className="text-slate-500">Raised so far</span>
+                <span className="font-medium text-slate-900">GH₵ {(pitch.amountRaised || 0).toLocaleString()}</span>
+              </div>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-slate-500">Monthly income</span>
+                <span className="font-medium text-slate-900">GH₵ {(pitch.monthlyIncome || 0).toLocaleString()}</span>
+              </div>
+              <div className="flex items-center justify-between text-sm">
                 <span className="text-slate-500">Created</span>
                 <span className="font-medium text-slate-900">{pitch.createdAt ? new Date(pitch.createdAt).toLocaleDateString() : 'N/A'}</span>
               </div>
               <div className="flex items-center justify-between text-sm">
                 <p className="text-slate-500">Platform Fee</p>
-                <p className="font-medium text-slate-900">1%</p>
+                <p className="font-medium text-slate-900">1% (max GH₵ 100)</p>
               </div>
             </div>
 
-            {userRole === 'INVESTOR' && pitch.status === 'APPROVED' && (
+            {canBid && (
               <div className="pt-6 border-t border-slate-100">
-                <h3 className="font-semibold text-slate-900 mb-4">Make an Investment</h3>
-                
-                {bidSuccess && (
-                  <div className="mb-4 bg-green-50 text-green-700 border border-green-200 p-3 rounded-xl text-sm">
-                    {bidSuccess}
-                  </div>
+                <h3 className="font-semibold text-slate-900 mb-4">Make an offer</h3>
+                {bidSuccess ? (
+                  <div className="bg-green-50 text-green-700 border border-green-200 p-3 rounded-xl text-sm">{bidSuccess}</div>
+                ) : (
+                  <TermsForm submitLabel="Place bid" busyLabel="Placing bid..." onSubmit={placeBid} />
                 )}
-                
-                {bidError && (
-                  <div className="mb-4 bg-red-50 text-red-700 border border-red-200 p-3 rounded-xl text-sm">
-                    {bidError}
-                  </div>
-                )}
-                
-                <form onSubmit={handlePlaceBid}>
-                  <div className="mb-4">
-                    <div className="relative">
-                      <span className="absolute left-4 top-3 text-slate-500 font-medium">GH₵</span>
-                      <input
-                        type="number"
-                        required
-                        min="100"
-                        step="100"
-                        value={bidAmount}
-                        onChange={(e) => setBidAmount(e.target.value)}
-                        className="w-full rounded-2xl border border-slate-200 bg-slate-50 pl-14 pr-4 py-3 text-slate-900 outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-200"
-                        placeholder="Enter amount"
-                      />
-                    </div>
-                  </div>
-                  <button type="submit" disabled={bidding} className="cta-button w-full">
-                    {bidding ? 'Placing Bid...' : 'Place Bid'}
-                  </button>
-                  <p className="text-center text-xs text-slate-500 mt-3">
-                    By placing a bid, you agree to our Terms of Investment.
-                  </p>
-                </form>
               </div>
             )}
-            
-            {userRole !== 'INVESTOR' && (
+
+            {!canBid && !isMine && (
               <div className="pt-4 border-t border-slate-100 text-center">
                 <p className="text-sm text-slate-500">
-                  {userRole === 'BUSINESS_OWNER' ? 'This is how investors see your pitch.' : 'Only investors can place bids.'}
+                  {pitch.status !== 'LIVE' ? 'This pitch is not accepting bids.' : 'Only investors can place bids.'}
                 </p>
+              </div>
+            )}
+
+            {isMine && (
+              <div className="pt-6 border-t border-slate-100">
+                <h3 className="font-semibold text-slate-900 mb-3">Bids on your pitch</h3>
+                {bids.length === 0 && <p className="text-sm text-slate-500">No bids yet.</p>}
+                <ul className="space-y-4">
+                  {bids.map((bid) => (
+                    <li key={bid.id} className="rounded-xl border border-slate-200 p-3">
+                      <div className="flex justify-between text-sm">
+                        <span className="font-medium text-slate-900">{bid.investor?.name || 'Investor'}</span>
+                        <span className="text-xs font-semibold text-slate-500">{bid.status}</span>
+                      </div>
+                      <p className="text-sm text-slate-700 mt-1">GH₵ {Number(bid.amount).toLocaleString()} for {describeTerms(bid)}</p>
+                      {bid.note && <p className="text-xs text-slate-500 mt-1">“{bid.note}”</p>}
+                      <BidActions bid={bid} me={me} onChange={bidChanged} />
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
           </div>

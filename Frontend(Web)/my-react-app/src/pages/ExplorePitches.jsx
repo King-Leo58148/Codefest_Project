@@ -1,10 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
-import { Search, Filter, MapPin, TrendingUp, ArrowUpRight } from 'lucide-react'
+import { MapPin, ArrowUpRight } from 'lucide-react'
 import api from '../api'
-import BlurFade from '../components/magic/BlurFade'
-import Particles from '../components/magic/Particles'
 
 function ExplorePitches() {
   const navigate = useNavigate()
@@ -139,7 +137,7 @@ function ExplorePitches() {
                       </span>
                     )}
                   </div>
-                  <span className="badge badge-blue text-[10px] flex-shrink-0">{pitch.status || 'APPROVED'}</span>
+                  <span className="badge badge-blue text-[10px] flex-shrink-0">{pitch.status || 'LIVE'}</span>
                 </div>
                 <h3 className="text-base font-bold text-slate-900 mb-2 line-clamp-1 group-hover:text-emerald-600 transition-colors">
                   {pitch.businessName}
@@ -172,3 +170,4 @@ function ExplorePitches() {
 }
 
 export default ExplorePitches
+

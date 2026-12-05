@@ -2,6 +2,7 @@ package com.codewithlouis.codefest_project.configs;
 
 
 import com.codewithlouis.codefest_project.services.JwtService;
+import com.codewithlouis.codefest_project.services.TokenBlacklistService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -25,14 +26,17 @@ import java.io.IOException;
 
         private final JwtService jwtService;
         private final UserDetailsService userDetailsService;
+        private final TokenBlacklistService tokenBlacklistService;
 
         public JwtAuthenticationFilter(
                 JwtService jwtService,
                 UserDetailsService userDetailsService,
+                TokenBlacklistService tokenBlacklistService,
                 HandlerExceptionResolver handlerExceptionResolver
         ) {
             this.jwtService = jwtService;
             this.userDetailsService = userDetailsService;
+            this.tokenBlacklistService = tokenBlacklistService;
             this.handlerExceptionResolver = handlerExceptionResolver;
         }
 
@@ -52,7 +56,7 @@ import java.io.IOException;
             try {
                 final String jwt = authHeader.substring(7).trim();
 
-                if (jwt.isEmpty()) {
+                if (jwt.isEmpty() || tokenBlacklistService.isBlacklisted(jwt)) {
                     filterChain.doFilter(request, response);
                     return;
                 }
@@ -64,7 +68,7 @@ import java.io.IOException;
                 if (userEmail != null && authentication == null) {
                     UserDetails userDetails = this.userDetailsService.loadUserByUsername(userEmail);
 
-                    if (jwtService.isTokenValid(jwt, userDetails)) {
+                    if (userDetails.isEnabled() && jwtService.isTokenValid(jwt, userDetails)) {
                         UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                                 userDetails,
                                 null,

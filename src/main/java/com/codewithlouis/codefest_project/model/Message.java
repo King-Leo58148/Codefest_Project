@@ -20,6 +20,7 @@ public class Message {
 
     @ManyToOne
     @JoinColumn(name = "sender_id", nullable = false)
+    @CounterpartyProfile
     private User sender;
 
     @Column(nullable = false, columnDefinition = "TEXT")

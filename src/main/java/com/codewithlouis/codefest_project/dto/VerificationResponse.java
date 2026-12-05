@@ -10,6 +10,7 @@ import lombok.Data;
 @Builder
 public class VerificationResponse {
     private boolean verified;
+    private com.codewithlouis.codefest_project.model.GhanaCardStatus status;
     private String cardNumber;
     private String imageUrl;
     private String message;

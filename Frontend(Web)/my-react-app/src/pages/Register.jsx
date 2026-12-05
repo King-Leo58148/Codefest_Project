@@ -1,20 +1,24 @@
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import api from '../api'
+import { startSession, errorMessage } from '../lib/session'
+import { submitGhanaCard, verifyMomo } from '../lib/verification'
 
 function Register() {
   const navigate = useNavigate()
   const [step, setStep] = useState(1)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   
   const [formData, setFormData] = useState({
-    fullName: '',
+    name: '',
     email: '',
     password: '',
-    phone: '',
-    role: 'BUSINESS_OWNER',
+    confirmPassword: '',
+    role: 'OWNER',
     ghanaCardNumber: '',
+    ghanaCardImage: null,
     momoNumber: ''
   })
 
@@ -25,34 +29,24 @@ function Register() {
   const handleRegister = async (e) => {
     e.preventDefault()
     setError('')
+    if (formData.password !== formData.confirmPassword) {
+      setError('Passwords do not match.')
+      return
+    }
     setLoading(true)
-
     try {
-      await api.post('/auth/register', {
-        fullName: formData.fullName,
-        email: formData.email,
+      await api.post('/auth/signup', {
+        name: formData.name.trim(),
+        email: formData.email.trim(),
         password: formData.password,
-        phone: formData.phone,
-        role: formData.role
+        confirmPassword: formData.confirmPassword,
+        role: formData.role,
       })
-
-      const loginRes = await api.post('/auth/login', {
-        email: formData.email,
-        password: formData.password
-      })
-      const accessToken = loginRes.data.accessToken || loginRes.data.token
-      // Key must be 'token' — api.js and DealChat both read that one.
-      localStorage.setItem('token', accessToken)
-      if (loginRes.data.refreshToken) {
-        localStorage.setItem('refreshToken', loginRes.data.refreshToken)
-      }
-      localStorage.setItem('userEmail', formData.email)
-      localStorage.setItem('userRole', formData.role)
-      
+      const loginRes = await api.post('/auth/login', { email: formData.email.trim(), password: formData.password })
+      await startSession(loginRes.data)
       setStep(2)
     } catch (err) {
-      console.error('Registration error:', err)
-      setError(err.response?.data?.error || err.response?.data?.message || 'Registration failed. Please try again.')
+      setError(errorMessage(err, 'Registration failed. Please try again.'))
     } finally {
       setLoading(false)
     }
@@ -61,13 +55,24 @@ function Register() {
   const handleVerifyGhanaCard = async (e) => {
     e.preventDefault()
     setError('')
+    setNotice('')
+    if (!formData.ghanaCardImage) {
+      setError('Add a clear photo of your Ghana Card.')
+      return
+    }
     setLoading(true)
-
     try {
-      await api.post('/auth/verify-ghana-card', { ghanaCardNumber: formData.ghanaCardNumber })
+      const { result, message } = await submitGhanaCard(formData.ghanaCardNumber, formData.ghanaCardImage)
+      if (result === 'FAILED') {
+        setError(message || 'Ghana Card could not be submitted. Check the number (GHA-XXXXXXXXX-X).')
+        return
+      }
+      setNotice(result === 'PENDING'
+        ? 'Ghana Card submitted. Our team will review it; you can continue meanwhile.'
+        : 'Ghana Card verified.')
       setStep(3)
     } catch (err) {
-      setError('Ghana Card verification failed. Please check the number and try again.')
+      setError(errorMessage(err, 'Ghana Card could not be submitted. Please try again.'))
     } finally {
       setLoading(false)
     }
@@ -77,12 +82,15 @@ function Register() {
     e.preventDefault()
     setError('')
     setLoading(true)
-
     try {
-      await api.post('/auth/verify-momo', { momoNumber: formData.momoNumber })
+      const { verified, message } = await verifyMomo(formData.momoNumber)
+      if (!verified) {
+        setError(message || 'MoMo number not found or inactive.')
+        return
+      }
       navigate('/dashboard')
     } catch (err) {
-      setError('MoMo verification failed. Please check the number and try again.')
+      setError(errorMessage(err, 'MoMo verification failed. Please try again.'))
     } finally {
       setLoading(false)
     }
@@ -104,6 +112,12 @@ function Register() {
           </p>
         </div>
 
+        {notice && (
+          <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+            {notice}
+          </div>
+        )}
+
         {error && (
           <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
             {error}
@@ -115,9 +129,9 @@ function Register() {
             <div className="flex gap-4 mb-2">
               <button
                 type="button"
-                onClick={() => updateForm('role', 'BUSINESS_OWNER')}
+                onClick={() => updateForm('role', 'OWNER')}
                 className={`flex-1 p-3 rounded-xl border-2 text-sm font-medium transition ${
-                  formData.role === 'BUSINESS_OWNER' 
+                  formData.role === 'OWNER' 
                     ? 'border-slate-900 bg-slate-900 text-white' 
                     : 'border-slate-200 text-slate-600 hover:border-slate-300'
                 }`}
@@ -142,8 +156,8 @@ function Register() {
               <input
                 type="text"
                 required
-                value={formData.fullName}
-                onChange={(e) => updateForm('fullName', e.target.value)}
+                value={formData.name}
+                onChange={(e) => updateForm('name', e.target.value)}
                 className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-slate-900 outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-200"
               />
             </div>
@@ -160,24 +174,26 @@ function Register() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Phone Number</label>
-              <input
-                type="tel"
-                required
-                value={formData.phone}
-                onChange={(e) => updateForm('phone', e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-slate-900 outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-200"
-              />
-            </div>
-
-            <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Password</label>
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
                 value={formData.password}
                 onChange={(e) => updateForm('password', e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-slate-900 outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-200"
+              />
+              <p className="text-xs text-slate-500 mt-1">At least 8 characters.</p>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Confirm password</label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={formData.confirmPassword}
+                onChange={(e) => updateForm('confirmPassword', e.target.value)}
                 className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-slate-900 outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-200"
               />
             </div>
@@ -197,8 +213,20 @@ function Register() {
                 required
                 value={formData.ghanaCardNumber}
                 onChange={(e) => updateForm('ghanaCardNumber', e.target.value)}
+                placeholder="GHA-XXXXXXXXX-X"
                 className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-slate-900 outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-200"
                 placeholder="GHA-XXXXXXXXX-X"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Photo of your Ghana Card</label>
+              <input
+                type="file"
+                accept="image/*"
+                required
+                onChange={(e) => updateForm('ghanaCardImage', e.target.files?.[0] || null)}
+                className="w-full text-sm text-slate-600"
               />
             </div>
             <div className="flex flex-col gap-3">

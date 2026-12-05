@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Briefcase, CheckCircle, Clock, Search } from 'lucide-react'
+import { Briefcase, Search } from 'lucide-react'
 import api from '../api'
+import TransferStatus from '../components/TransferStatus'
 import BlurFade from '../components/magic/BlurFade'
 
 function DealMonitoring() {
@@ -18,10 +19,6 @@ function DealMonitoring() {
     if (urlQuery) setSearchQuery(urlQuery)
   }, [urlQuery])
 
-  useEffect(() => {
-    fetchDeals()
-  }, [])
-
   async function fetchDeals() {
     try {
       const response = await api.get('/api/admin/deals')
@@ -33,6 +30,10 @@ function DealMonitoring() {
       setLoading(false)
     }
   }
+
+  useEffect(() => {
+    fetchDeals()
+  }, [])
 
   async function handleApproveMfi(dealId) {
     setPendingActionId(dealId)
@@ -62,8 +63,8 @@ function DealMonitoring() {
 
   const filteredDeals = deals.filter((deal) => {
     const businessName = (deal.pitch?.businessName || deal.bid?.pitch?.businessName || '').toLowerCase()
-    const ownerName = (deal.owner?.fullName || deal.owner?.email || '').toLowerCase()
-    const investorName = (deal.investor?.fullName || deal.investor?.email || deal.bid?.investor?.fullName || '').toLowerCase()
+    const ownerName = (deal.owner?.name || deal.owner?.email || '').toLowerCase()
+    const investorName = (deal.investor?.name || deal.investor?.email || deal.bid?.investor?.name || '').toLowerCase()
     const status = (deal.status || '').toLowerCase()
     const query = searchQuery.trim().toLowerCase()
     
@@ -204,10 +205,10 @@ function DealMonitoring() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredDeals.map((deal) => {
-                    const businessName = deal.pitch?.businessName || deal.bid?.pitch?.businessName || 'Ghana Business Enterprise'
-                    const ownerName = deal.owner?.fullName || deal.owner?.email || 'Business Owner'
-                    const investorName = deal.investor?.fullName || deal.investor?.email || deal.bid?.investor?.fullName || deal.bid?.investor?.email || 'Institutional Investor'
-                    const amount = deal.bid?.amount ?? deal.pitch?.amountNeeded ?? 50000
+                    const businessName = deal.pitch?.businessName || deal.bid?.pitch?.businessName || 'Business'
+                    const ownerName = deal.owner?.name || deal.owner?.email || 'Business Owner'
+                    const investorName = deal.investor?.name || deal.investor?.email || deal.bid?.investor?.name || deal.bid?.investor?.email || 'Investor'
+                    const amount = deal.bid?.amount ?? 0
                     const isPending = pendingActionId === deal.id
 
                     return (
@@ -241,8 +242,13 @@ function DealMonitoring() {
                                 Reject
                               </button>
                             </div>
+                          ) : ['ACTIVE', 'COMPLETED'].includes(deal.status) ? (
+                            <div className="inline-flex justify-end">
+                              <TransferStatus kind="deals" item={deal}
+                                onRetried={(updated) => setDeals((prev) => prev.map((d) => (d.id === updated.id ? { ...d, ...updated } : d)))} />
+                            </div>
                           ) : (
-                            <span className="text-slate-400 text-xs font-medium">Synced</span>
+                            <span className="text-slate-400 text-xs font-medium">No action needed</span>
                           )}
                         </td>
                       </tr>

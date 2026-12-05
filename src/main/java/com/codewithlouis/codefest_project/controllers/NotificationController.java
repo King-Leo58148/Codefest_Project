@@ -5,6 +5,7 @@ import com.codewithlouis.codefest_project.request.SendNotificationRequest;
 import com.codewithlouis.codefest_project.services.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -22,6 +23,7 @@ public class NotificationController {
         return ResponseEntity.ok(notificationService.getMyNotifications());
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/send")
     public ResponseEntity<Object> sendNotification(@RequestBody SendNotificationRequest request) {
         return ResponseEntity.ok(notificationService.sendNotification(request));

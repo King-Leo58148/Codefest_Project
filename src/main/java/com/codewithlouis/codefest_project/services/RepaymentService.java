@@ -1,5 +1,7 @@
 package com.codewithlouis.codefest_project.services;
 
+import com.codewithlouis.codefest_project.exceptions.BusinessRuleException;
+import com.codewithlouis.codefest_project.exceptions.NotFoundException;
 import com.codewithlouis.codefest_project.model.Deal;
 import com.codewithlouis.codefest_project.model.NotificationType;
 import com.codewithlouis.codefest_project.model.Repayment;
@@ -14,6 +16,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.security.access.AccessDeniedException;
+import com.codewithlouis.codefest_project.model.DealStatus;
+import java.util.Comparator;
+import org.springframework.transaction.support.TransactionTemplate;
+import com.codewithlouis.codefest_project.model.PaymentReference;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -31,34 +38,34 @@ public class RepaymentService {
     private final UserRepository userRepository;
     private final NotificationService notificationService;
     private final PaystackService paystackService;
+    private final TransactionTemplate transactions;
+    private final TransferService transferService;
 
     public List<Repayment> generateRepaymentSchedule(Deal deal) {
         List<Repayment> schedule = new ArrayList<>();
 
         ReturnType returnType = deal.getBid().getReturnType();
+        if (returnType == ReturnType.EQUITY) {
+            log.info("Deal {} is EQUITY; no repayment schedule generated", deal.getId());
+            return schedule; // an equity deal need not have a timeline
+        }
+
         int months = deal.getBid().getTimelineMonths();
         double amount = deal.getBid().getAmount();
         double returnValue = deal.getBid().getReturnValue();
         double monthlyIncome = deal.getPitch().getMonthlyIncome();
 
-        if (returnType == ReturnType.EQUITY) {
-            log.info("Deal {} is EQUITY; no repayment schedule generated", deal.getId());
-            return schedule;
-        }
-
-        double monthlyPayment;
-
-        if (returnType == ReturnType.FIXED) {
-            double totalRepayment = amount + returnValue;
-            monthlyPayment = totalRepayment / months;
-        } else {
-            monthlyPayment = monthlyIncome * (returnValue / 100);
-        }
+        // Work in pesewas so the instalments add up exactly.
+        long total = returnType == ReturnType.FIXED
+                ? Math.round((amount + returnValue) * 100)
+                : RevenueShare.monthlyPesewas(monthlyIncome, returnValue) * months;
+        long instalment = total / months;
 
         for (int i = 1; i <= months; i++) {
             Repayment repayment = new Repayment();
             repayment.setDeal(deal);
-            repayment.setAmount(Math.round(monthlyPayment * 100.0) / 100.0);
+            // the last instalment carries whatever the division left over
+            repayment.setAmount((i == months ? total - instalment * (months - 1) : instalment) / 100.0);
             repayment.setDueDate(LocalDate.now().plusMonths(i));
             repayment.setStatus(RepaymentStatus.PENDING);
             repayment.setInstallmentNumber(i);
@@ -72,90 +79,80 @@ public class RepaymentService {
         return repaymentRepository.findByDealId(dealId);
     }
 
-    public Map<String, Object> initiateDirectRepayment(Integer dealId, Double customAmount, Integer repaymentId) {
+    /**
+     * Starts payment of one scheduled instalment: the one named, or else the oldest unpaid.
+     * The amount always comes from the schedule.
+     */
+    public Map<String, Object> initiateRepayment(Integer dealId, Integer repaymentId) {
         User currentUser = getCurrentUser();
         Deal deal = dealRepository.findById(dealId)
-                .orElseThrow(() -> new RuntimeException("Deal not found: " + dealId));
+                .orElseThrow(() -> new NotFoundException("Deal not found: " + dealId));
 
         if (!deal.getOwner().getEmail().equals(currentUser.getEmail())) {
-            throw new RuntimeException("Only the business owner can make repayments");
+            throw new AccessDeniedException("Only the business owner can make repayments");
+        }
+        if (deal.getStatus() != DealStatus.ACTIVE) {
+            throw new BusinessRuleException("This deal is not active");
         }
 
-        Repayment repayment = null;
-        if (repaymentId != null) {
-            repayment = repaymentRepository.findById(repaymentId).orElse(null);
-        }
-
-        if (repayment == null) {
-            List<Repayment> pending = repaymentRepository.findByDealId(dealId).stream()
-                    .filter(r -> r.getStatus() == RepaymentStatus.PENDING)
-                    .toList();
-
-            if (!pending.isEmpty()) {
-                repayment = pending.get(0);
-                if (customAmount != null && customAmount > 0) {
-                    repayment.setAmount(customAmount);
-                }
-            } else {
-                repayment = new Repayment();
-                repayment.setDeal(deal);
-                double amt = (customAmount != null && customAmount > 0)
-                        ? customAmount
-                        : Math.round((deal.getBid().getAmount() / Math.max(1, deal.getBid().getTimelineMonths())) * 100.0) / 100.0;
-                repayment.setAmount(amt);
-                repayment.setDueDate(LocalDate.now());
-                repayment.setStatus(RepaymentStatus.PENDING);
-                repayment.setInstallmentNumber(1);
-            }
-            repayment = repaymentRepository.save(repayment);
-        }
+        Repayment repayment = repaymentId != null
+                ? getRepaymentForDeal(dealId, repaymentId)
+                : repaymentRepository.findByDealId(dealId).stream()
+                        .filter(r -> r.getStatus() != RepaymentStatus.COLLECTED)
+                        .min(Comparator.comparing(Repayment::getDueDate))
+                        .orElseThrow(() -> new BusinessRuleException("Nothing is due on this deal"));
 
         Map<String, Object> response = paystackService.initializeRepayment(repayment);
-        repayment.setPaystackRef((String) response.get("reference"));
-        repaymentRepository.save(repayment);
+        // `repayment` was read before the round trip to Paystack and may have been collected
+        // meanwhile, so it is never saved back whole.
+        if (repaymentRepository.recordCheckoutWhileUncollected(
+                repayment.getId(), (String) response.get("reference")) == 0) {
+            throw new BusinessRuleException("This repayment has already been paid");
+        }
 
         return response;
     }
 
-    public Map<String, Object> initiateRepaymentPayment(Integer dealId, Integer repaymentId) {
-        return initiateDirectRepayment(dealId, null, repaymentId);
-    }
-
     public Repayment verifyRepaymentPayment(Integer dealId, Integer repaymentId, String reference) {
         Repayment repayment = getRepaymentForDeal(dealId, repaymentId);
-
         if (repayment.getStatus() == RepaymentStatus.COLLECTED) {
             return repayment;
         }
-
-        String ref = (reference != null && !reference.isBlank())
-                ? reference
-                : repayment.getPaystackRef();
-
-        if (ref == null || ref.isBlank()) {
-            throw new RuntimeException("No repayment payment reference found. Please start payment first.");
-        }
-
-        if (!paystackService.verifyPayment(ref)) {
-            throw new RuntimeException("Repayment payment is not confirmed by Paystack yet.");
-        }
-
-        return markRepaymentCollected(repayment, ref);
+        PaymentReference paid = paystackService.requirePaid(paystackService.referencesFor(repayment), reference);
+        return collect(repaymentId, paid.getReference());
     }
 
     public void handlePaystackCharge(String reference) {
-        if (reference == null || reference.isBlank() || !reference.startsWith("NKOSO-REPAY-")) {
+        if (reference == null || reference.isBlank()) {
             return;
         }
-
-        Repayment repayment = repaymentRepository.findByPaystackRef(reference).orElse(null);
+        Repayment repayment = paystackService.findReference(reference)
+                .filter(r -> r.getRepaymentId() != null)
+                .flatMap(r -> repaymentRepository.findById(r.getRepaymentId()))
+                .or(() -> repaymentRepository.findByPaystackRef(reference))
+                .orElse(null);
         if (repayment == null || repayment.getStatus() == RepaymentStatus.COLLECTED) {
             return;
         }
-
-        if (paystackService.verifyPayment(reference)) {
-            markRepaymentCollected(repayment, reference);
+        boolean paid = paystackService.referencesFor(repayment).stream()
+                .filter(r -> r.getReference().equals(reference))
+                .anyMatch(paystackService::isPaid);
+        if (paid) {
+            collect(repayment.getId(), reference);
         }
+    }
+
+    /** Records a confirmed repayment exactly once, then passes the money on. */
+    private Repayment collect(Integer repaymentId, String reference) {
+        transactions.executeWithoutResult(status -> {
+            Repayment repayment = repaymentRepository.findByIdForUpdate(repaymentId)
+                    .orElseThrow(() -> new NotFoundException("Repayment not found"));
+            if (repayment.getStatus() != RepaymentStatus.COLLECTED) {
+                markRepaymentCollected(repayment, reference);
+            }
+        });
+        transferService.disburseRepayment(repaymentId);
+        return repaymentRepository.findById(repaymentId).orElseThrow();
     }
 
     @Scheduled(cron = "0 0 8 * * *")
@@ -174,18 +171,45 @@ public class RepaymentService {
         }
     }
 
+    /** An instalment unpaid more than three days after its due date is missed. */
+    @Scheduled(cron = "0 30 7 * * *")
+    public void markMissedRepayments() {
+        for (Repayment overdue : repaymentRepository
+                .findByStatusAndDueDateLessThanEqual(RepaymentStatus.PENDING, LocalDate.now().minusDays(4))) {
+            transactions.executeWithoutResult(status -> markMissed(overdue.getId()));
+        }
+    }
+
+    private void markMissed(Integer repaymentId) {
+        Repayment repayment = repaymentRepository.findByIdForUpdate(repaymentId).orElse(null);
+        if (repayment == null || repayment.getStatus() != RepaymentStatus.PENDING) {
+            return;
+        }
+        repayment.setStatus(RepaymentStatus.MISSED);
+        repaymentRepository.save(repayment);
+
+        Deal deal = repayment.getDeal();
+        notificationService.createNotification(
+                deal.getOwner(),
+                NotificationType.REPAYMENT_MISSED,
+                "Repayment Missed",
+                "Your repayment of GHS " + repayment.getAmount() + " for deal #" + deal.getId() + " is overdue. Please pay it now.",
+                repayment.getId()
+        );
+        notificationService.createNotification(
+                deal.getInvestor(),
+                NotificationType.REPAYMENT_MISSED,
+                "Repayment Missed",
+                "A repayment of GHS " + repayment.getAmount() + " from " + deal.getPitch().getBusinessName() + " is overdue.",
+                repayment.getId()
+        );
+    }
+
     private Repayment markRepaymentCollected(Repayment repayment, String reference) {
         repayment.setStatus(RepaymentStatus.COLLECTED);
         repayment.setPaystackRef(reference);
         repayment.setPaidAt(LocalDateTime.now());
         repayment.setCollectedAt(LocalDateTime.now());
-
-        try {
-            paystackService.disburseRepaymentToInvestor(repayment);
-            repayment.setTransferredAt(LocalDateTime.now());
-        } catch (Exception error) {
-            log.error("Failed to transfer repayment {} to investor", repayment.getId(), error);
-        }
 
         Repayment saved = repaymentRepository.save(repayment);
 
@@ -209,9 +233,9 @@ public class RepaymentService {
 
     private Repayment getRepaymentForDeal(Integer dealId, Integer repaymentId) {
         Repayment repayment = repaymentRepository.findById(repaymentId)
-                .orElseThrow(() -> new RuntimeException("Repayment not found"));
+                .orElseThrow(() -> new NotFoundException("Repayment not found"));
         if (!repayment.getDeal().getId().equals(dealId)) {
-            throw new RuntimeException("Repayment does not belong to this deal");
+            throw new BusinessRuleException("Repayment does not belong to this deal");
         }
         return repayment;
     }
@@ -219,6 +243,6 @@ public class RepaymentService {
     private User getCurrentUser() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         return userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new NotFoundException("User not found"));
     }
 }

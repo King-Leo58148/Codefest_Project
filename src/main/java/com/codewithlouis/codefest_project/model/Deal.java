@@ -24,10 +24,12 @@ public class Deal {
 
     @ManyToOne
     @JoinColumn(name = "owner_id", nullable = false)
+    @CounterpartyProfile
     private User owner;
 
     @ManyToOne
     @JoinColumn(name = "investor_id", nullable = false)
+    @CounterpartyProfile
     private User investor;
 
     private boolean ownerSigned = false;
@@ -36,6 +38,11 @@ public class Deal {
 
     private String paystackRef;
     private boolean disbursed = false;
+
+    @Enumerated(EnumType.STRING)
+    private TransferStatus transferStatus;
+    private String transferReference;
+    private LocalDateTime transferAttemptedAt;
 
     private Double platformFee;
     private Double netDisbursementAmount;

@@ -218,7 +218,7 @@ export function PitchCard({ pitch, compact = false, delay = 0 }: PitchCardProps)
           </View>
 
           <Text style={[styles.summary, { color: colors.textSecondary }]} numberOfLines={2}>
-            {pitch.summary}
+            {pitch.shortDescription || pitch.description}
           </Text>
 
           <View style={styles.progressContainer}>

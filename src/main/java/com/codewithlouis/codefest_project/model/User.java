@@ -35,6 +35,9 @@ public class User implements UserDetails {
 
     private String ghanaCardNumber;
 
+    @Enumerated(EnumType.STRING)
+    private GhanaCardStatus ghanaCardStatus;
+
 
     @JsonIgnore
     private String ghanaCardImageUrl;
@@ -51,7 +54,7 @@ public class User implements UserDetails {
     @Column(nullable = false)
     private boolean suspended = false;
 
-    @Column(nullable = false, columnDefinition = "boolean default true")
+    @Column(nullable = false)
     @ColumnDefault("true")
     private boolean emailVerified = true;
 

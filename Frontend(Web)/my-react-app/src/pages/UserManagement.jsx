@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Users, Search, UserCheck, ShieldAlert, CheckCircle2, XCircle } from 'lucide-react'
+import { Users, Search, ShieldAlert, CheckCircle2 } from 'lucide-react'
 import api from '../api'
 import BlurFade from '../components/magic/BlurFade'
 
@@ -56,7 +56,7 @@ function UserManagement() {
   }
 
   const filteredUsers = users.filter((u) => {
-    const nameStr = `${u.fullName || ''} ${u.email || ''} ${u.role || ''}`.toLowerCase()
+    const nameStr = `${u.name || ''} ${u.email || ''} ${u.role || ''}`.toLowerCase()
     const matchesSearch = !searchQuery.trim() || nameStr.includes(searchQuery.trim().toLowerCase())
     const matchesRole = roleFilter === 'ALL' || u.role === roleFilter
     return matchesSearch && matchesRole
@@ -66,10 +66,9 @@ function UserManagement() {
     switch (role) {
       case 'INVESTOR':
         return 'bg-indigo-50 text-indigo-800 border-indigo-200/60'
-      case 'BUSINESS_OWNER':
+      case 'OWNER':
         return 'bg-amber-50 text-amber-900 border-amber-200/60'
-      case 'MFI_OFFICER':
-      case 'MFI':
+      case 'BOTH':
         return 'bg-emerald-50 text-emerald-800 border-emerald-200/60'
       default:
         return 'bg-stone-100 text-stone-700 border-stone-200'
@@ -111,7 +110,7 @@ function UserManagement() {
 
           {/* Role Segment Tabs */}
           <div className="inline-flex bg-stone-100/80 p-1 rounded-xl border border-stone-200/80 w-full sm:w-auto">
-            {['ALL', 'INVESTOR', 'BUSINESS_OWNER', 'MFI_OFFICER'].map((r) => (
+            {['ALL', 'OWNER', 'INVESTOR', 'BOTH', 'ADMIN'].map((r) => (
               <button
                 key={r}
                 onClick={() => setRoleFilter(r)}
@@ -175,10 +174,10 @@ function UserManagement() {
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-900 flex items-center justify-center font-bold text-xs shrink-0">
-                            {(user.fullName || user.email)?.charAt(0).toUpperCase() || '?'}
+                            {(user.name || user.email)?.charAt(0).toUpperCase() || '?'}
                           </div>
                           <div>
-                            <p className="font-semibold text-slate-900">{user.fullName || 'Unnamed User'}</p>
+                            <p className="font-semibold text-slate-900">{user.name || 'Unnamed User'}</p>
                             <p className="text-slate-400 text-[11px]">{user.email}</p>
                           </div>
                         </div>
