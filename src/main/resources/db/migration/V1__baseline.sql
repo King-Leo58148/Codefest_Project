@@ -67,7 +67,7 @@ create table notifications (
     created_at timestamp(6),
     message TEXT not null,
     title varchar(255) not null,
-    type varchar(255) check (type in ('BID_RECEIVED','BID_ACCEPTED','BID_REJECTED','BID_COUNTERED','DEAL_CREATED','DEAL_SIGNED','MFI_APPROVED','PAYMENT_RECEIVED','REPAYMENT_DUE','REPAYMENT_COLLECTED','REPAYMENT_MISSED','PITCH_APPROVED','PITCH_EXPIRED','MESSAGE_RECEIVED')),
+    type varchar(255) constraint notifications_type_check check (type in ('BID_RECEIVED','BID_ACCEPTED','BID_REJECTED','BID_COUNTERED','DEAL_CREATED','DEAL_SIGNED','MFI_APPROVED','PAYMENT_RECEIVED','REPAYMENT_DUE','REPAYMENT_COLLECTED','REPAYMENT_MISSED','PITCH_APPROVED','PITCH_EXPIRED','MESSAGE_RECEIVED')),
     primary key (id)
 );
 

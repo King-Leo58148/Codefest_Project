@@ -59,7 +59,7 @@ public class MomoVerificationService {
 
     private MomoVerificationResponse mockVerify(String momoNumber) {
         boolean isActive = momoNumber != null
-                && momoNumber.replaceAll("[^0-9]", "").matches("^(233|0)?(24|25|53|54|59)\\d{7}$");
+                && momoNumber.replaceAll("[^0-9]", "").matches("^(233|0)?(24|25|53|54|55|59)\\d{7}$");
         log.info("MoMo mock verification for {}: {}", momoNumber, isActive);
         return finalizeVerification(momoNumber, isActive);
     }
